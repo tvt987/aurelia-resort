@@ -1,0 +1,55 @@
+namespace Aurelia.Domain.Models;
+
+public sealed record YieldForecastRequest(
+    string VillaId = "all",
+    DateOnly? StartDate = null,
+    int HorizonDays = 30,
+    int PeakWeekendSurgePercent = 18,
+    int DirectBookingDiscountPercent = 8,
+    int MinStayNights = 2,
+    decimal OtaCommissionRate = 0.18m);
+
+public sealed record YieldDayForecast(
+    int DayIndex,
+    DateOnly Date,
+    string SeasonTier,
+    bool IsWeekend,
+    decimal BaselineOccupancyPercent,
+    decimal ProjectedOccupancyPercent,
+    long GrossAdrVnd,
+    long DirectNetAdrVnd,
+    long OtaNetAdrVnd,
+    long DirectNetRevParVnd,
+    long OtaNetRevParVnd,
+    long DailyProfitRecoveryVnd,
+    decimal OccupiedVillas);
+
+public sealed record YieldForecastResponse(
+    string VillaId,
+    string VillaNameEn,
+    int InventoryUnits,
+    DateOnly StartDate,
+    int HorizonDays,
+    int PeakWeekendSurgePercent,
+    int DirectBookingDiscountPercent,
+    int MinStayNights,
+    decimal OtaCommissionRate,
+    int DirectChannelSharePercent,
+    decimal AvgOccupancyPercent,
+    long AvgGrossAdrVnd,
+    long AvgDirectNetAdrVnd,
+    long AvgOtaNetAdrVnd,
+    long AvgDirectNetRevParVnd,
+    decimal AvgDirectNetRevParUsd,
+    long AvgOtaNetRevParVnd,
+    decimal AvgOtaNetRevParUsd,
+    long RevParLiftVnd,
+    decimal RevParLiftPercent,
+    long MonthlyDirectNetRevenueVnd,
+    long MonthlyOtaNetRevenueVnd,
+    long MonthlyProfitRecoveryVnd,
+    decimal MonthlyProfitRecoveryUsd,
+    long AnnualizedProfitRecoveryVnd,
+    decimal AnnualizedProfitRecoveryUsd,
+    YieldDayForecast PeakRevParDay,
+    IReadOnlyList<YieldDayForecast> Days);

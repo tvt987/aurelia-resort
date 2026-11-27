@@ -1,15 +1,26 @@
-import { formatDisplayDate, formatMoney } from '../engines/booking';
+import { addDaysIso, formatDisplayDate, formatMoney } from '../engines/booking';
 import { CURATED_ADDONS, RESORT_GEO, VIETQR_ACCOUNT, type Locale } from '../engines/catalog';
+import type { ItinerarySlot } from '../engines/itineraryEngine';
 import { buildVietQrEmvPayload, type SavedReservation } from '../engines/passAndExport';
 import { CheckInQrSvg, VietQrSvg } from './QrMatrixSvg';
 
 interface PrintFolioSheetProps {
   reservation: SavedReservation | null;
+  liveItinerarySlots?: ItinerarySlot[];
   locale: Locale;
 }
 
-export function PrintFolioSheet({ reservation, locale }: PrintFolioSheetProps) {
+export function PrintFolioSheet({
+  reservation,
+  liveItinerarySlots = [],
+  locale,
+}: PrintFolioSheetProps) {
   if (!reservation) return null;
+
+  const dossierItinerary =
+    reservation.itinerarySlots && reservation.itinerarySlots.length > 0
+      ? reservation.itinerarySlots
+      : liveItinerarySlots;
 
   const villaName = locale === 'vi' ? reservation.villaNameVi : reservation.villaNameEn;
   const memo = `${reservation.bookingCode} AURELIA DEPOSIT`;
@@ -134,6 +145,54 @@ export function PrintFolioSheet({ reservation, locale }: PrintFolioSheetProps) {
           </tr>
         </tbody>
       </table>
+
+      {/* Bespoke Private Villa Itinerary Dossier Table */}
+      {dossierItinerary.length > 0 && (
+        <div
+          data-testid="print-folio-itinerary"
+          className="mt-5 border-t border-[#e2d8c7] pt-4 text-xs"
+        >
+          <div className="text-[10px] font-semibold tracking-widest text-[#2c5e4f] uppercase">
+            {locale === 'vi'
+              ? 'LỊCH TRÌNH BIỆT THỰ RIÊNG ĐỒNG BỘ QUẢN GIA'
+              : 'BESPOKE PRIVATE VILLA ITINERARY SCHEDULE'}
+          </div>
+          <table className="mt-2 w-full border-collapse text-[11px]">
+            <thead>
+              <tr className="border-b border-[#1c1917] text-left text-[10px] uppercase">
+                <th className="py-1.5">{locale === 'vi' ? 'Ngày' : 'Stay Day'}</th>
+                <th className="py-1.5">{locale === 'vi' ? 'Giờ' : 'Time'}</th>
+                <th className="py-1.5">{locale === 'vi' ? 'Trải Nghiệm' : 'Curated Experience'}</th>
+                <th className="py-1.5 text-right">{locale === 'vi' ? 'Phí Dự Kiến' : 'Tariff'}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#e2d8c7]">
+              {dossierItinerary.map((slot) => (
+                <tr key={slot.id}>
+                  <td className="font-mono-num py-1.5">
+                    Day {slot.dayIndex} ·{' '}
+                    {formatDisplayDate(addDaysIso(reservation.checkIn, slot.dayIndex - 1), locale)}
+                  </td>
+                  <td className="font-mono-num py-1.5">{slot.timeLabel}</td>
+                  <td className="py-1.5">
+                    <span className="font-semibold">
+                      {locale === 'vi' ? slot.titleVi : slot.titleEn}
+                    </span>
+                    {slot.notes ? ` — ${slot.notes}` : ''}
+                  </td>
+                  <td className="font-mono-num py-1.5 text-right">
+                    {slot.priceVnd > 0
+                      ? formatMoney(slot.priceVnd, 'VND', locale)
+                      : locale === 'vi'
+                        ? 'Đặc quyền'
+                        : 'Complimentary'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {/* Dual QR Codes for Print */}
       <div className="mt-6 grid grid-cols-2 gap-6 border-t border-[#e2d8c7] pt-5">

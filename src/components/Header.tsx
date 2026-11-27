@@ -8,9 +8,11 @@ interface HeaderProps {
   currency: Currency;
   theme: ThemeMode;
   reservationCount: number;
+  itineraryCount: number;
   onLocaleChange: (locale: Locale) => void;
   onCurrencyChange: (currency: Currency) => void;
   onToggleTheme: () => void;
+  onOpenVaultDrawer: () => void;
 }
 
 export function Header({
@@ -18,9 +20,11 @@ export function Header({
   currency,
   theme,
   reservationCount,
+  itineraryCount,
   onLocaleChange,
   onCurrencyChange,
   onToggleTheme,
+  onOpenVaultDrawer,
 }: HeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const copy = getCopy(locale);
@@ -30,9 +34,9 @@ export function Header({
     { href: '#masterplan', label: copy.nav.masterplan },
     { href: '#villas', label: copy.nav.villas },
     { href: '#experiences', label: copy.nav.experiences },
+    { href: '#yield-studio', label: copy.nav.yield },
     { href: '#retreats', label: copy.nav.retreats },
     { href: '#reserve', label: copy.nav.reserve },
-    { href: '#reservations', label: copy.nav.myPass, badge: reservationCount },
   ];
 
   return (
@@ -59,7 +63,7 @@ export function Header({
           </div>
         </a>
 
-        <nav className="hidden items-center gap-3.5 xl:flex xl:gap-5" aria-label="Primary">
+        <nav className="hidden items-center gap-3 xl:flex xl:gap-4" aria-label="Primary">
           {navItems.map((item) => (
             <a
               key={item.href}
@@ -67,13 +71,19 @@ export function Header({
               className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11px] font-medium tracking-[0.07em] text-[var(--ink-secondary)] uppercase transition-colors hover:text-[var(--accent-terracotta)]"
             >
               <span>{item.label}</span>
-              {typeof item.badge === 'number' && item.badge > 0 && (
-                <span className="font-mono-num inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent-sage)] px-1 text-[10px] font-semibold text-[#faf7f2]">
-                  {item.badge}
-                </span>
-              )}
             </a>
           ))}
+          <button
+            type="button"
+            onClick={onOpenVaultDrawer}
+            data-testid="open-vault-drawer-btn"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-[11px] font-medium tracking-[0.07em] text-[var(--ink-secondary)] uppercase transition-colors hover:text-[var(--accent-terracotta)]"
+          >
+            <span>{copy.nav.myPass}</span>
+            <span className="font-mono-num inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent-sage)] px-1 text-[10px] font-semibold text-[#faf7f2]">
+              {reservationCount + itineraryCount}
+            </span>
+          </button>
         </nav>
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
@@ -198,13 +208,23 @@ export function Header({
                 style={{ borderColor: 'var(--border-hairline)' }}
               >
                 <span>{item.label}</span>
-                {typeof item.badge === 'number' && item.badge > 0 && (
-                  <span className="font-mono-num rounded-full bg-[var(--accent-sage)] px-2 py-0.5 text-xs font-semibold text-[#faf7f2]">
-                    {item.badge}
-                  </span>
-                )}
               </a>
             ))}
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onOpenVaultDrawer();
+              }}
+              data-testid="mobile-open-vault-drawer-btn"
+              className="flex cursor-pointer items-center justify-between border-b pb-2.5 text-left text-sm font-medium text-[var(--ink-primary)]"
+              style={{ borderColor: 'var(--border-hairline)' }}
+            >
+              <span>{copy.nav.myPass}</span>
+              <span className="font-mono-num rounded-full bg-[var(--accent-sage)] px-2 py-0.5 text-xs font-semibold text-[#faf7f2]">
+                {reservationCount + itineraryCount}
+              </span>
+            </button>
 
             <div className="flex items-center justify-between pt-1">
               <span className="text-xs font-medium tracking-wider text-[var(--ink-muted)] uppercase">

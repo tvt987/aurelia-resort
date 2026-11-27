@@ -11,6 +11,7 @@ interface ExperiencesSectionProps {
   checkIn: string;
   stayNights: number;
   selectedAddOnIds: string[];
+  quoteGrandTotalVnd: number;
   itinerarySlots: ItinerarySlot[];
   onToggleAddOn: (addOnId: string) => void;
   onAddItinerarySlot: (params: {
@@ -20,8 +21,11 @@ interface ExperiencesSectionProps {
     notes: string;
   }) => void;
   onRemoveItinerarySlot: (slotId: string) => void;
+  onMoveItinerarySlotDay: (slotId: string, targetDayIndex: number) => void;
+  onToggleBespokeExperience: (templateId: string, defaultDayIndex: number) => void;
   onResetItinerarySample: () => void;
   onExportItineraryMarkdown: () => void;
+  onPrintDossier: () => void;
 }
 
 const CATEGORY_LABELS: Record<
@@ -40,12 +44,16 @@ export function ExperiencesSection({
   checkIn,
   stayNights,
   selectedAddOnIds,
+  quoteGrandTotalVnd,
   itinerarySlots,
   onToggleAddOn,
   onAddItinerarySlot,
   onRemoveItinerarySlot,
+  onMoveItinerarySlotDay,
+  onToggleBespokeExperience,
   onResetItinerarySample,
   onExportItineraryMarkdown,
+  onPrintDossier,
 }: ExperiencesSectionProps) {
   const copy = getCopy(locale);
 
@@ -189,17 +197,22 @@ export function ExperiencesSection({
           })}
         </div>
 
-        {/* Concierge Day-by-Day Stay Itinerary Builder (Guest Vault persisted) */}
+        {/* Concierge Day-by-Day Stay Itinerary Builder (Guest Vault persisted & Quote synced) */}
         <ConciergeItinerarySection
           locale={locale}
           currency={currency}
           checkIn={checkIn}
           stayNights={stayNights}
           slots={itinerarySlots}
+          selectedAddOnIds={selectedAddOnIds}
+          quoteGrandTotalVnd={quoteGrandTotalVnd}
           onAddSlot={onAddItinerarySlot}
           onRemoveSlot={onRemoveItinerarySlot}
+          onMoveSlotDay={onMoveItinerarySlotDay}
+          onToggleBespokeExperience={onToggleBespokeExperience}
           onResetSample={onResetItinerarySample}
           onExportMarkdown={onExportItineraryMarkdown}
+          onPrintDossier={onPrintDossier}
         />
       </div>
     </section>

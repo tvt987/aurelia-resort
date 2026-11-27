@@ -6,6 +6,7 @@ import {
   type Locale,
 } from './catalog';
 import { formatMoney, type BookingQuote } from './booking';
+import type { ItinerarySlot } from './itineraryEngine';
 
 export type ReservationStatus = 'confirmed_pending_deposit' | 'deposit_received' | 'cancelled';
 
@@ -37,6 +38,7 @@ export interface SavedReservation {
   guestPhone: string;
   arrivalTime: string;
   specialRequests: string;
+  itinerarySlots?: ItinerarySlot[];
 }
 
 export function buildReservationRecord(
@@ -49,7 +51,8 @@ export function buildReservationRecord(
     arrivalTime: string;
     specialRequests: string;
   },
-  createdAtIso = new Date().toISOString()
+  createdAtIso = new Date().toISOString(),
+  itinerarySlots: ItinerarySlot[] = []
 ): SavedReservation {
   return {
     bookingCode,
@@ -79,6 +82,7 @@ export function buildReservationRecord(
     guestPhone: guest.guestPhone.trim(),
     arrivalTime: guest.arrivalTime.trim() || '14:00',
     specialRequests: guest.specialRequests.trim(),
+    itinerarySlots: itinerarySlots.length > 0 ? itinerarySlots : undefined,
   };
 }
 

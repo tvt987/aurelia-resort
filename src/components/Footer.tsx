@@ -71,6 +71,11 @@ export function Footer({ locale }: FooterProps) {
                 </a>
               </li>
               <li>
+                <a href="#yield-studio" className="hover:text-[var(--accent-terracotta)]">
+                  {copy.nav.yield}
+                </a>
+              </li>
+              <li>
                 <a href="#retreats" className="hover:text-[var(--accent-terracotta)]">
                   {copy.nav.retreats}
                 </a>

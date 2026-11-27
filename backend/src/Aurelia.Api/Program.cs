@@ -1,0 +1,205 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Aurelia.Domain.Models;
+using Aurelia.Domain.Services;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+    options.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
+});
+
+builder.Services.AddProblemDetails();
+
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+    ?? ["http://localhost:4332", "http://localhost:8080"];
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("AureliaFrontend", policy =>
+    {
+        policy.WithOrigins(allowedOrigins)
+            .AllowAnyHeader()
+            .AllowAnyMethod()
+            .WithExposedHeaders("Idempotency-Replayed", "Location");
+    });
+});
+
+builder.Services.AddSingleton<DynamicPricingEngine>();
+builder.Services.AddSingleton<RevParYieldAnalyzer>();
+builder.Services.AddSingleton<VillaReservationConflictGuard>();
+
+var app = builder.Build();
+
+app.UseExceptionHandler();
+app.UseCors("AureliaFrontend");
+
+// Strict hospitality security headers
+app.Use(async (context, next) =>
+{
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    context.Response.Headers["X-Frame-Options"] = "DENY";
+    context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    await next();
+});
+
+// GET /health
+app.MapGet("/health", (VillaReservationConflictGuard guard) => Results.Ok(new
+{
+    status = "healthy",
+    service = "aurelia-phu-quoc-pms-api",
+    version = "3.0.0",
+    runtime = Environment.Version.ToString(),
+    villaCategories = VillaCatalog.Villas.Count,
+    totalEstateVillas = VillaCatalog.Villas.Sum(v => v.EstateInventoryUnits),
+    activeReservations = guard.ActiveReservationCount,
+    timestampUtc = DateTimeOffset.UtcNow
+}));
+
+// GET /api/v1/villas
+app.MapGet("/api/v1/villas", () => Results.Ok(new
+{
+    resort = "Aurelia Phu Quoc Resort & Villas",
+    location = "Bai Kem South Peninsula, An Thoi, Phu Quoc, Vietnam",
+    totalCategories = VillaCatalog.Villas.Count,
+    totalEstateVillas = VillaCatalog.Villas.Sum(v => v.EstateInventoryUnits),
+    villas = VillaCatalog.Villas.Select(v => new
+    {
+        v.Id,
+        v.Code,
+        v.NameEn,
+        v.NameVi,
+        v.ViewType,
+        v.Bedrooms,
+        v.AreaSqm,
+        v.PoolLengthM,
+        v.ElevationM,
+        v.SunsetBearing,
+        v.DirectSunset,
+        v.BaseRateVnd,
+        baseRateUsd = VillaCatalog.VndToUsd(v.BaseRateVnd),
+        v.BaseOccupancy,
+        v.MaxAdults,
+        v.MaxGuests,
+        v.ExtraGuestFeeVnd,
+        v.AvailableUnits,
+        v.EstateInventoryUnits,
+        unitCodes = VillaCatalog.GetUnitCodesForVilla(v)
+    })
+}));
+
+// POST /api/v1/pricing/quote
+app.MapPost("/api/v1/pricing/quote", (PricingQuoteRequest request, DynamicPricingEngine pricingEngine) =>
+{
+    var quote = pricingEngine.CalculateQuote(request);
+    if (!quote.Valid)
+    {
+        return Results.Problem(
+            title: "Invalid pricing quote request",
+            detail: $"Validation failed with code '{quote.ValidationError}'.",
+            statusCode: StatusCodes.Status400BadRequest,
+            extensions: new Dictionary<string, object?>
+            {
+                ["errorCode"] = quote.ValidationError
+            });
+    }
+
+    return Results.Ok(quote);
+});
+
+// POST /api/v1/reservations (requires Idempotency-Key; 201 Created, 200 OK replay, 409 Conflict overlap)
+app.MapPost("/api/v1/reservations", (
+    HttpContext httpContext,
+    CreateReservationRequest request,
+    VillaReservationConflictGuard guard) =>
+{
+    var idempotencyKey = httpContext.Request.Headers["Idempotency-Key"].FirstOrDefault();
+    var outcome = guard.TryCreateReservation(request, idempotencyKey);
+
+    return outcome.Kind switch
+    {
+        ReservationOutcomeKind.Created when outcome.Reservation is not null =>
+            Results.Created($"/api/v1/reservations/{outcome.Reservation.BookingCode}", outcome.Reservation),
+
+        ReservationOutcomeKind.IdempotentReplay when outcome.Reservation is not null =>
+            ReplayOk(httpContext, outcome.Reservation),
+
+        ReservationOutcomeKind.ConflictOverlappingDates =>
+            Results.Problem(
+                title: "Villa reservation date conflict",
+                detail: outcome.ErrorDetail,
+                statusCode: StatusCodes.Status409Conflict,
+                extensions: new Dictionary<string, object?>
+                {
+                    ["errorCode"] = outcome.ErrorCode,
+                    ["conflictingBookingCode"] = outcome.ConflictingBookingCode,
+                    ["conflictingCheckIn"] = outcome.ConflictingCheckIn?.ToString("yyyy-MM-dd"),
+                    ["conflictingCheckOut"] = outcome.ConflictingCheckOut?.ToString("yyyy-MM-dd")
+                }),
+
+        ReservationOutcomeKind.ConflictIdempotencyMismatch =>
+            Results.Problem(
+                title: "Idempotency key payload mismatch",
+                detail: outcome.ErrorDetail,
+                statusCode: StatusCodes.Status409Conflict,
+                extensions: new Dictionary<string, object?>
+                {
+                    ["errorCode"] = outcome.ErrorCode,
+                    ["conflictingBookingCode"] = outcome.ConflictingBookingCode
+                }),
+
+        _ =>
+            Results.Problem(
+                title: "Reservation validation failed",
+                detail: outcome.ErrorDetail ?? "Invalid reservation request.",
+                statusCode: StatusCodes.Status400BadRequest,
+                extensions: new Dictionary<string, object?>
+                {
+                    ["errorCode"] = outcome.ErrorCode ?? "VALIDATION_FAILED"
+                })
+    };
+});
+
+// GET /api/v1/reservations/{bookingCode}
+app.MapGet("/api/v1/reservations/{bookingCode}", (string bookingCode, VillaReservationConflictGuard guard) =>
+{
+    var record = guard.GetByBookingCode(bookingCode);
+    if (record is null)
+    {
+        return Results.Problem(
+            title: "Reservation not found",
+            detail: $"No active reservation found for booking code '{bookingCode}'.",
+            statusCode: StatusCodes.Status404NotFound);
+    }
+
+    return Results.Ok(record);
+});
+
+// POST /api/v1/yield/revpar-forecast
+app.MapPost("/api/v1/yield/revpar-forecast", (YieldForecastRequest request, RevParYieldAnalyzer analyzer) =>
+{
+    var validationError = RevParYieldAnalyzer.ValidateRequest(request);
+    if (validationError is not null)
+    {
+        return Results.Problem(
+            title: "Invalid RevPAR yield forecast parameters",
+            detail: validationError,
+            statusCode: StatusCodes.Status400BadRequest);
+    }
+
+    var result = analyzer.Forecast(request);
+    return Results.Ok(result);
+});
+
+app.Run();
+
+static IResult ReplayOk(HttpContext context, ReservationRecord reservation)
+{
+    context.Response.Headers["Idempotency-Replayed"] = "true";
+    return Results.Ok(reservation);
+}
+
+public partial class Program;

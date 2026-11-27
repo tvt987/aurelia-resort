@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { addDaysIso, formatDisplayDate, formatMoney } from '../engines/booking';
 import type { Currency, Locale } from '../engines/catalog';
 import {
+  BESPOKE_EXPERIENCE_SHORTCUTS,
   ITINERARY_TEMPLATES,
   summarizeItinerary,
   type ItineraryCategory,
@@ -14,6 +15,7 @@ import {
   ClockIcon,
   DownloadIcon,
   PlusIcon,
+  PrintIcon,
   SparkleWaveIcon,
   TrashIcon,
 } from './Icons';
@@ -24,6 +26,8 @@ interface ConciergeItinerarySectionProps {
   checkIn: string;
   stayNights: number;
   slots: ItinerarySlot[];
+  selectedAddOnIds: string[];
+  quoteGrandTotalVnd: number;
   onAddSlot: (params: {
     dayIndex: number;
     period: ItineraryPeriod;
@@ -31,8 +35,11 @@ interface ConciergeItinerarySectionProps {
     notes: string;
   }) => void;
   onRemoveSlot: (slotId: string) => void;
+  onMoveSlotDay: (slotId: string, targetDayIndex: number) => void;
+  onToggleBespokeExperience: (templateId: string, defaultDayIndex: number) => void;
   onResetSample: () => void;
   onExportMarkdown: () => void;
+  onPrintDossier: () => void;
 }
 
 const CATEGORY_LABELS: Record<ItineraryCategory, { en: string; vi: string }> = {
@@ -49,10 +56,15 @@ export function ConciergeItinerarySection({
   checkIn,
   stayNights,
   slots,
+  selectedAddOnIds,
+  quoteGrandTotalVnd,
   onAddSlot,
   onRemoveSlot,
+  onMoveSlotDay,
+  onToggleBespokeExperience,
   onResetSample,
   onExportMarkdown,
+  onPrintDossier,
 }: ConciergeItinerarySectionProps) {
   const copy = getCopy(locale);
   const totalDays = Math.max(3, Math.min(7, stayNights + 1));
@@ -61,6 +73,8 @@ export function ConciergeItinerarySection({
   const [period, setPeriod] = useState<ItineraryPeriod>('sunset');
   const [templateId, setTemplateId] = useState<string>(ITINERARY_TEMPLATES[2].id);
   const [notes, setNotes] = useState<string>('');
+  const [draggingSlotId, setDraggingSlotId] = useState<string | null>(null);
+  const [dragOverDay, setDragOverDay] = useState<number | null>(null);
 
   const summary = useMemo(() => summarizeItinerary(slots, totalDays), [slots, totalDays]);
 
@@ -111,8 +125,17 @@ export function ConciergeItinerarySection({
             }}
           >
             <CheckIcon className="h-3.5 w-3.5" />
-            <span>{copy.itinerary.vaultSaved}</span>
+            <span>{copy.itinerary.bespokeSyncedBadge}</span>
           </span>
+          <button
+            type="button"
+            onClick={onPrintDossier}
+            data-testid="itinerary-print-dossier"
+            className="btn-terracotta inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[11px] font-semibold uppercase"
+          >
+            <PrintIcon className="h-3.5 w-3.5" />
+            <span>{copy.itinerary.printDossierBtn}</span>
+          </button>
           <button
             type="button"
             onClick={onExportMarkdown}
@@ -132,8 +155,76 @@ export function ConciergeItinerarySection({
         </div>
       </div>
 
-      {/* Builder Split: Left Composer + Right Day-by-Day Timeline */}
-      <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-12">
+      {/* Signature Bespoke Villa Experiences Quick-Toggle Bar (Synced Live to Booking Quote & A4 Dossier) */}
+      <div
+        className="surface-card mt-7 rounded-2xl p-4 sm:p-5"
+        data-testid="bespoke-quick-toggles"
+      >
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="text-[11px] font-semibold tracking-[0.16em] text-[var(--ink-primary)] uppercase">
+              {copy.itinerary.bespokeQuickTitle}
+            </div>
+            <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">{copy.itinerary.dragHint}</p>
+          </div>
+          <div className="flex items-center gap-2 rounded-xl border px-3 py-1.5" style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--bg-elevated)' }}>
+            <span className="text-[10px] font-semibold tracking-wider text-[var(--ink-muted)] uppercase">
+              {copy.vaultDrawer.syncedTotalLabel}
+            </span>
+            <span
+              data-testid="itinerary-synced-quote-total"
+              className="font-mono-num text-sm font-bold text-[var(--accent-terracotta)]"
+            >
+              {formatMoney(quoteGrandTotalVnd, currency, locale)}
+            </span>
+          </div>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          {BESPOKE_EXPERIENCE_SHORTCUTS.map((item) => {
+            const inTimeline = slots.some((s) => s.templateId === item.templateId);
+            const inQuote = selectedAddOnIds.includes(item.linkedAddOnId);
+            const active = inTimeline && inQuote;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onToggleBespokeExperience(item.templateId, item.defaultDayIndex)}
+                data-testid={`bespoke-toggle-${item.id}`}
+                aria-pressed={active}
+                className="flex cursor-pointer items-center justify-between gap-2.5 rounded-xl border p-3 text-left transition-colors"
+                style={{
+                  borderColor: active ? 'var(--accent-sage)' : 'var(--border-strong)',
+                  backgroundColor: active ? 'var(--accent-sage-soft)' : 'var(--bg-canvas)',
+                }}
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-semibold text-[var(--ink-primary)]">
+                    {item.label[locale]}
+                  </div>
+                  <div className="font-mono-num mt-0.5 text-[11px] text-[var(--ink-secondary)]">
+                    +{formatMoney(item.priceVnd, currency, locale)} · {copy.itinerary.dayLabel}{' '}
+                    {item.defaultDayIndex}
+                  </div>
+                </div>
+                <span
+                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-bold"
+                  style={{
+                    borderColor: active ? 'var(--accent-sage)' : 'var(--border-strong)',
+                    backgroundColor: active ? 'var(--accent-sage)' : 'var(--bg-surface)',
+                    color: active ? '#faf7f2' : 'var(--ink-muted)',
+                  }}
+                >
+                  {active ? <CheckIcon className="h-3.5 w-3.5" /> : <PlusIcon className="h-3.5 w-3.5" />}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Builder Split: Left Composer + Right Day-by-Day Drag/Drop Timeline */}
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left 4 Cols: Slot Composer */}
         <div className="surface-card flex flex-col justify-between rounded-2xl p-5 lg:sticky lg:top-24 lg:col-span-4 lg:self-start">
           <div>
@@ -299,16 +390,36 @@ export function ConciergeItinerarySection({
           </div>
         </div>
 
-        {/* Right 8 Cols: Day-by-Day Timeline Board */}
+        {/* Right 8 Cols: Day-by-Day Draggable Timeline Board */}
         <div className="space-y-4 lg:col-span-8">
           {Array.from({ length: totalDays }, (_, i) => i + 1).map((dayNum) => {
             const daySlots = summary.byDay[dayNum] ?? [];
             const dayDate = addDaysIso(checkIn, dayNum - 1);
+            const isDropTarget = dragOverDay === dayNum;
             return (
               <div
                 key={dayNum}
                 data-testid={`itinerary-day-card-${dayNum}`}
-                className="surface-card rounded-2xl p-4 sm:p-5"
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragOverDay(dayNum);
+                }}
+                onDragLeave={() => {
+                  if (dragOverDay === dayNum) setDragOverDay(null);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const droppedId = e.dataTransfer.getData('text/plain') || draggingSlotId;
+                  if (droppedId) {
+                    onMoveSlotDay(droppedId, dayNum);
+                  }
+                  setDraggingSlotId(null);
+                  setDragOverDay(null);
+                }}
+                className="surface-card rounded-2xl p-4 transition-colors sm:p-5"
+                style={{
+                  borderColor: isDropTarget ? 'var(--accent-terracotta)' : 'var(--border-hairline)',
+                }}
               >
                 <div
                   className="flex flex-wrap items-center justify-between gap-2 border-b pb-3"
@@ -336,15 +447,34 @@ export function ConciergeItinerarySection({
                     {daySlots.map((slot) => (
                       <div
                         key={slot.id}
+                        draggable
+                        onDragStart={(e) => {
+                          setDraggingSlotId(slot.id);
+                          e.dataTransfer.setData('text/plain', slot.id);
+                          e.dataTransfer.effectAllowed = 'move';
+                        }}
+                        onDragEnd={() => {
+                          setDraggingSlotId(null);
+                          setDragOverDay(null);
+                        }}
                         data-testid={`itinerary-slot-${slot.templateId}`}
-                        className="flex flex-col justify-between gap-3 rounded-xl border p-3 sm:flex-row sm:items-center"
+                        className="flex cursor-grab flex-col justify-between gap-3 rounded-xl border p-3 active:cursor-grabbing sm:flex-row sm:items-center"
                         style={{
-                          borderColor: 'var(--border-hairline)',
+                          borderColor:
+                            draggingSlotId === slot.id
+                              ? 'var(--accent-terracotta)'
+                              : 'var(--border-hairline)',
                           backgroundColor: 'var(--bg-elevated)',
                         }}
                       >
                         <div className="flex items-start gap-3">
-                          <div className="flex shrink-0 flex-col items-center rounded-lg border px-2 py-1.5 text-center" style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--bg-surface)' }}>
+                          <div
+                            className="flex shrink-0 flex-col items-center rounded-lg border px-2 py-1.5 text-center"
+                            style={{
+                              borderColor: 'var(--border-strong)',
+                              backgroundColor: 'var(--bg-surface)',
+                            }}
+                          >
                             <ClockIcon className="h-3.5 w-3.5 text-[var(--accent-terracotta)]" />
                             <span className="font-mono-num mt-0.5 text-[11px] font-bold text-[var(--ink-primary)]">
                               {slot.timeLabel}
@@ -380,21 +510,45 @@ export function ConciergeItinerarySection({
                           </div>
                         </div>
 
-                        <div className="flex shrink-0 items-center justify-between gap-3 sm:justify-end">
+                        <div className="flex shrink-0 items-center justify-between gap-2 sm:justify-end">
                           <span className="font-mono-num text-xs font-semibold text-[var(--ink-primary)]">
                             {slot.priceVnd > 0
                               ? formatMoney(slot.priceVnd, currency, locale)
                               : copy.itinerary.complimentary}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => onRemoveSlot(slot.id)}
-                            aria-label="Remove slot"
-                            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border text-[var(--ink-muted)] transition-colors hover:border-[var(--accent-terracotta)] hover:text-[var(--accent-terracotta)]"
-                            style={{ borderColor: 'var(--border-strong)' }}
-                          >
-                            <TrashIcon className="h-3.5 w-3.5" />
-                          </button>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={slot.dayIndex <= 1}
+                              onClick={() => onMoveSlotDay(slot.id, slot.dayIndex - 1)}
+                              aria-label={copy.itinerary.movePrevDay}
+                              data-testid={`move-slot-prev-${slot.templateId}`}
+                              className="font-mono-num inline-flex h-7 cursor-pointer items-center justify-center rounded-lg border px-1.5 text-[10px] font-semibold text-[var(--ink-secondary)] disabled:cursor-not-allowed disabled:opacity-35"
+                              style={{ borderColor: 'var(--border-strong)' }}
+                            >
+                              D−
+                            </button>
+                            <button
+                              type="button"
+                              disabled={slot.dayIndex >= totalDays}
+                              onClick={() => onMoveSlotDay(slot.id, slot.dayIndex + 1)}
+                              aria-label={copy.itinerary.moveNextDay}
+                              data-testid={`move-slot-next-${slot.templateId}`}
+                              className="font-mono-num inline-flex h-7 cursor-pointer items-center justify-center rounded-lg border px-1.5 text-[10px] font-semibold text-[var(--ink-secondary)] disabled:cursor-not-allowed disabled:opacity-35"
+                              style={{ borderColor: 'var(--border-strong)' }}
+                            >
+                              D+
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onRemoveSlot(slot.id)}
+                              aria-label="Remove slot"
+                              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border text-[var(--ink-muted)] transition-colors hover:border-[var(--accent-terracotta)] hover:text-[var(--accent-terracotta)]"
+                              style={{ borderColor: 'var(--border-strong)' }}
+                            >
+                              <TrashIcon className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
                         </div>
                       </div>
                     ))}

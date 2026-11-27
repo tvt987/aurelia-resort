@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { BookingSection, type GuestDraft } from './components/BookingSection';
 import { ExperiencesSection } from './components/ExperiencesSection';
 import { Footer } from './components/Footer';
@@ -8,9 +8,7 @@ import { MasterplanSection } from './components/MasterplanSection';
 import { PrintFolioSheet } from './components/PrintFolioSheet';
 import { PrintRetreatProposalSheet } from './components/PrintRetreatProposalSheet';
 import { ReservationsSection } from './components/ReservationsSection';
-import { RetreatPlannerSection } from './components/RetreatPlannerSection';
 import { VillasSection } from './components/VillasSection';
-import { VipPassModal } from './components/VipPassModal';
 import {
   build30DayAvailability,
   findEarliestAvailableRange,
@@ -35,9 +33,13 @@ import {
   addItinerarySlot,
   createDefaultItinerary,
   exportItineraryMarkdown,
+  extractLinkedAddOnIds,
+  getLinkedAddOnIdForTemplate,
   loadItineraryFromVault,
+  moveItinerarySlotDay,
   removeItinerarySlot,
   saveItineraryToVault,
+  toggleBespokeExperienceSlot,
   type ItineraryPeriod,
   type ItinerarySlot,
 } from './engines/itineraryEngine';
@@ -58,6 +60,11 @@ import {
   seedInitialReservationIfEmpty,
   updateReservationStatus,
 } from './engines/storage';
+
+const YieldRevenueStudio = lazy(() => import('./components/YieldRevenueStudio'));
+const MiceWeddingPlanner = lazy(() => import('./components/MiceWeddingPlanner'));
+const ReservationCheckoutModal = lazy(() => import('./components/ReservationCheckoutModal'));
+const ConciergeVaultDrawer = lazy(() => import('./components/ConciergeVaultDrawer'));
 
 const THEME_STORAGE_KEY = 'aurelia_theme_v1';
 const AMBIANCE_STORAGE_KEY = 'aurelia_ambiance_v2';
@@ -94,6 +101,23 @@ function triggerUtf8Download(filename: string, content: string, mimeType: string
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function SectionSkeleton({ label }: { label: string }) {
+  return (
+    <section
+      className="no-print border-b py-16"
+      style={{ borderColor: 'var(--border-hairline)', backgroundColor: 'var(--bg-canvas)' }}
+    >
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div
+          className="surface-card rounded-2xl p-8 text-center text-xs font-medium tracking-[0.16em] text-[var(--ink-muted)] uppercase"
+        >
+          {label}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export default function App() {
   const [locale, setLocale] = useState<Locale>('en');
   const [currency, setCurrency] = useState<Currency>('VND');
@@ -106,6 +130,13 @@ export default function App() {
   const [checkOut, setCheckOut] = useState<string>(() => addDaysIso(todayIso, 13));
   const [adults, setAdults] = useState<number>(2);
   const [childrenCount, setChildrenCount] = useState<number>(0);
+
+  // Concierge Day-by-Day Itinerary (persisted in localStorage Guest Vault)
+  const [itinerarySlots, setItinerarySlots] = useState<ItinerarySlot[]>(() =>
+    loadItineraryFromVault()
+  );
+
+  // Start selected add-ons synced with floating-breakfast so toggling bespoke itinerary pills produces an immediate visible quote delta
   const [selectedAddOnIds, setSelectedAddOnIds] = useState<string[]>(['floating-breakfast']);
   const [appliedPromoCode, setAppliedPromoCode] = useState<string>('AURELIA15');
   const [guest, setGuest] = useState<GuestDraft>({
@@ -118,15 +149,11 @@ export default function App() {
 
   const [reservations, setReservations] = useState<SavedReservation[]>([]);
   const [activePassReservation, setActivePassReservation] = useState<SavedReservation | null>(null);
+  const [vaultDrawerOpen, setVaultDrawerOpen] = useState<boolean>(false);
   const [printReservation, setPrintReservation] = useState<SavedReservation | null>(null);
   const [printRetreatProposal, setPrintRetreatProposal] = useState<RetreatProposalQuote | null>(null);
   const [printMode, setPrintMode] = useState<'reservation' | 'retreat'>('reservation');
   const [blueprintModalVilla, setBlueprintModalVilla] = useState<VillaCategory | null>(null);
-
-  // Concierge Day-by-Day Itinerary (persisted in localStorage Guest Vault)
-  const [itinerarySlots, setItinerarySlots] = useState<ItinerarySlot[]>(() =>
-    loadItineraryFromVault()
-  );
 
   // Multi-Villa Group, Wedding & Corporate MICE Retreat Planner
   const [retreatInput, setRetreatInput] = useState<RetreatPlannerInput>(() => ({
@@ -194,7 +221,7 @@ export default function App() {
     [selectedVillaId, todayIso, reservations]
   );
 
-  // Booking quote directly fed by 30-day dynamic yield rates & sold-out inventory guards
+  // Booking quote directly fed by 30-day dynamic yield rates, sold-out guards & synced itinerary add-ons
   const quote = useMemo(
     () =>
       calculateBookingQuote({
@@ -236,7 +263,6 @@ export default function App() {
         setAdults((prev) => Math.min(prev, target.maxAdults));
         setChildrenCount((prev) => Math.min(prev, Math.max(0, target.maxGuests - 1)));
       }
-      // If current stay dates conflict with the new villa's sold-out inventory, shift cleanly to earliest open dates
       const nextWindow = build30DayAvailability(villaId, todayIso, reservations);
       const check = validateAvailabilityRange(nextWindow, checkIn, checkOut);
       if (!check.valid) {
@@ -276,13 +302,13 @@ export default function App() {
   const handleConfirmReservation = useCallback(async () => {
     if (!quote.valid) return;
     const code = generateBookingCode();
-    const record = buildReservationRecord(code, quote, guest);
+    const record = buildReservationRecord(code, quote, guest, new Date().toISOString(), itinerarySlots);
     const updated = await saveReservation(record);
     setReservations(updated);
     setActivePassReservation(record);
     setPrintReservation(record);
     setPrintMode('reservation');
-  }, [quote, guest]);
+  }, [quote, guest, itinerarySlots]);
 
   const handleDownloadIcs = useCallback(
     (reservation: SavedReservation) => {
@@ -296,13 +322,31 @@ export default function App() {
     [locale]
   );
 
-  const handlePrintPdf = useCallback((reservation: SavedReservation) => {
-    setPrintMode('reservation');
-    setPrintReservation(reservation);
-    window.setTimeout(() => {
-      window.print();
-    }, 80);
-  }, []);
+  const handlePrintPdf = useCallback(
+    (reservation: SavedReservation | null) => {
+      const targetRecord =
+        reservation ??
+        buildReservationRecord(
+          'AUR-DRAFT',
+          quote,
+          {
+            guestName: guest.guestName.trim() || 'Aurelia VIP Guest',
+            guestEmail: guest.guestEmail.trim() || 'concierge@aureliaphuquoc.vn',
+            guestPhone: guest.guestPhone,
+            arrivalTime: guest.arrivalTime,
+            specialRequests: guest.specialRequests,
+          },
+          new Date().toISOString(),
+          itinerarySlots
+        );
+      setPrintMode('reservation');
+      setPrintReservation(targetRecord);
+      window.setTimeout(() => {
+        window.print();
+      }, 80);
+    },
+    [quote, guest, itinerarySlots]
+  );
 
   const handleExportRetreatMarkdown = useCallback(
     (proposal: RetreatProposalQuote) => {
@@ -327,13 +371,69 @@ export default function App() {
   const handleAddItinerarySlot = useCallback(
     (params: { dayIndex: number; period: ItineraryPeriod; templateId: string; notes: string }) => {
       setItinerarySlots((prev) => addItinerarySlot(prev, params));
+      const linkedAddOn = getLinkedAddOnIdForTemplate(params.templateId);
+      if (linkedAddOn) {
+        setSelectedAddOnIds((prev) =>
+          prev.includes(linkedAddOn) ? prev : [...prev, linkedAddOn]
+        );
+      }
     },
     []
   );
 
   const handleRemoveItinerarySlot = useCallback((slotId: string) => {
-    setItinerarySlots((prev) => removeItinerarySlot(prev, slotId));
+    setItinerarySlots((prev) => {
+      const target = prev.find((s) => s.id === slotId);
+      const next = removeItinerarySlot(prev, slotId);
+      if (target) {
+        const linked = getLinkedAddOnIdForTemplate(target.templateId);
+        if (linked && !extractLinkedAddOnIds(next).includes(linked)) {
+          setSelectedAddOnIds((curr) => curr.filter((id) => id !== linked));
+        }
+      }
+      return next;
+    });
   }, []);
+
+  const handleMoveItinerarySlotDay = useCallback(
+    (slotId: string, targetDayIndex: number) => {
+      const maxDays = Math.max(3, Math.min(7, (quote.nights || 3) + 1));
+      setItinerarySlots((prev) => moveItinerarySlotDay(prev, slotId, targetDayIndex, maxDays));
+    },
+    [quote.nights]
+  );
+
+  const handleToggleBespokeExperience = useCallback(
+    (templateId: string, defaultDayIndex: number) => {
+      const maxDays = Math.max(3, Math.min(7, (quote.nights || 3) + 1));
+      const linked = getLinkedAddOnIdForTemplate(templateId);
+      const alreadyInTimeline = itinerarySlots.some((s) => s.templateId === templateId);
+      const alreadyInQuote = linked ? selectedAddOnIds.includes(linked) : false;
+
+      if (alreadyInTimeline && alreadyInQuote) {
+        // Turn off in both timeline and booking quote
+        setItinerarySlots((prev) => prev.filter((s) => s.templateId !== templateId));
+        if (linked) {
+          setSelectedAddOnIds((prev) => prev.filter((id) => id !== linked));
+        }
+      } else {
+        // Activate in both timeline and booking quote
+        if (!alreadyInTimeline) {
+          const toggled = toggleBespokeExperienceSlot(
+            itinerarySlots,
+            templateId,
+            defaultDayIndex,
+            maxDays
+          );
+          setItinerarySlots(toggled.slots);
+        }
+        if (linked && !alreadyInQuote) {
+          setSelectedAddOnIds((prev) => [...prev, linked]);
+        }
+      }
+    },
+    [itinerarySlots, selectedAddOnIds, quote.nights]
+  );
 
   const handleResetItinerarySample = useCallback(() => {
     setItinerarySlots(createDefaultItinerary());
@@ -369,16 +469,20 @@ export default function App() {
     );
   }, []);
 
+  const activeReservationCount = reservations.filter((r) => r.status !== 'cancelled').length;
+
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
       <Header
         locale={locale}
         currency={currency}
         theme={theme}
-        reservationCount={reservations.filter((r) => r.status !== 'cancelled').length}
+        reservationCount={activeReservationCount}
+        itineraryCount={itinerarySlots.length}
         onLocaleChange={setLocale}
         onCurrencyChange={setCurrency}
         onToggleTheme={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
+        onOpenVaultDrawer={() => setVaultDrawerOpen(true)}
       />
 
       <main>
@@ -428,23 +532,60 @@ export default function App() {
           checkIn={checkIn}
           stayNights={Math.max(2, quote.nights || 3)}
           selectedAddOnIds={selectedAddOnIds}
+          quoteGrandTotalVnd={quote.grandTotalVnd}
           itinerarySlots={itinerarySlots}
           onToggleAddOn={handleToggleAddOn}
           onAddItinerarySlot={handleAddItinerarySlot}
           onRemoveItinerarySlot={handleRemoveItinerarySlot}
+          onMoveItinerarySlotDay={handleMoveItinerarySlotDay}
+          onToggleBespokeExperience={handleToggleBespokeExperience}
           onResetItinerarySample={handleResetItinerarySample}
           onExportItineraryMarkdown={handleExportItineraryMarkdown}
+          onPrintDossier={() => handlePrintPdf(reservations[0] ?? null)}
         />
 
-        <RetreatPlannerSection
-          locale={locale}
-          currency={currency}
-          plannerInput={retreatInput}
-          proposal={retreatProposal}
-          onChangeInput={(patch) => setRetreatInput((prev) => ({ ...prev, ...patch }))}
-          onExportMarkdown={handleExportRetreatMarkdown}
-          onPrintA4Proposal={handlePrintRetreatProposal}
-        />
+        {/* Lazy-loaded Dynamic RevPAR & Direct-vs-OTA Yield Studio */}
+        <Suspense
+          fallback={
+            <SectionSkeleton
+              label={
+                locale === 'vi'
+                  ? 'Đang tải Phòng Quản Trị Doanh Thu RevPAR...'
+                  : 'Loading RevPAR Yield Studio...'
+              }
+            />
+          }
+        >
+          <YieldRevenueStudio
+            locale={locale}
+            currency={currency}
+            startIso={todayIso}
+            selectedVillaId={selectedVillaId}
+          />
+        </Suspense>
+
+        {/* Lazy-loaded Multi-Villa MICE & Wedding Retreat Planner */}
+        <Suspense
+          fallback={
+            <SectionSkeleton
+              label={
+                locale === 'vi'
+                  ? 'Đang tải Hệ Thống Hoạch Định Sự Kiện MICE & Tiệc Cưới...'
+                  : 'Loading MICE & Wedding Retreat Planner...'
+              }
+            />
+          }
+        >
+          <MiceWeddingPlanner
+            locale={locale}
+            currency={currency}
+            plannerInput={retreatInput}
+            proposal={retreatProposal}
+            onChangeInput={(patch) => setRetreatInput((prev) => ({ ...prev, ...patch }))}
+            onExportMarkdown={handleExportRetreatMarkdown}
+            onPrintA4Proposal={handlePrintRetreatProposal}
+          />
+        </Suspense>
 
         <BookingSection
           locale={locale}
@@ -487,20 +628,58 @@ export default function App() {
 
       <Footer locale={locale} />
 
-      <VipPassModal
-        reservation={activePassReservation}
-        locale={locale}
-        currency={currency}
-        onClose={() => setActivePassReservation(null)}
-        onDownloadIcs={handleDownloadIcs}
-        onPrintPdf={handlePrintPdf}
-        onMarkDepositPaid={(code) => void handleMarkDepositPaid(code)}
-      />
+      {/* Lazy-loaded Reservation Checkout & VIP Pass Modal */}
+      {activePassReservation && (
+        <Suspense fallback={null}>
+          <ReservationCheckoutModal
+            reservation={activePassReservation}
+            locale={locale}
+            currency={currency}
+            onClose={() => setActivePassReservation(null)}
+            onDownloadIcs={handleDownloadIcs}
+            onPrintPdf={handlePrintPdf}
+            onMarkDepositPaid={(code) => void handleMarkDepositPaid(code)}
+          />
+        </Suspense>
+      )}
+
+      {/* Lazy-loaded Concierge Guest Vault Drawer */}
+      {vaultDrawerOpen && (
+        <Suspense fallback={null}>
+          <ConciergeVaultDrawer
+            open={vaultDrawerOpen}
+            locale={locale}
+            currency={currency}
+            checkIn={checkIn}
+            stayNights={Math.max(2, quote.nights || 3)}
+            reservations={reservations}
+            itinerarySlots={itinerarySlots}
+            quote={quote}
+            onClose={() => setVaultDrawerOpen(false)}
+            onOpenPass={(res) => {
+              setActivePassReservation(res);
+              setPrintReservation(res);
+              setPrintMode('reservation');
+            }}
+            onDownloadIcs={handleDownloadIcs}
+            onPrintDossier={handlePrintPdf}
+            onExportItineraryMarkdown={handleExportItineraryMarkdown}
+            onJumpToReserve={scrollToReserve}
+          />
+        </Suspense>
+      )}
 
       {printMode === 'retreat' ? (
-        <PrintRetreatProposalSheet proposal={printRetreatProposal ?? retreatProposal} locale={locale} />
+        <PrintRetreatProposalSheet
+          proposal={printRetreatProposal ?? retreatProposal}
+          locale={locale}
+        />
       ) : (
-        <PrintFolioSheet reservation={printReservation ?? activePassReservation} locale={locale} />
+        <PrintFolioSheet
+          reservation={printReservation ?? activePassReservation ?? reservations[0] ?? null}
+          liveItinerarySlots={itinerarySlots}
+          locale={locale}
+        />
       )}
     </div>
   );

@@ -237,6 +237,121 @@ export function removeItinerarySlot(current: ItinerarySlot[], slotId: string): I
   return current.filter((slot) => slot.id !== slotId);
 }
 
+export interface BespokeExperienceShortcut {
+  id: string;
+  templateId: string;
+  linkedAddOnId: string;
+  defaultDayIndex: number;
+  label: BilingualText;
+  priceVnd: number;
+}
+
+export const BESPOKE_EXPERIENCE_SHORTCUTS: BespokeExperienceShortcut[] = [
+  {
+    id: 'sunrise-catamaran',
+    templateId: 'catamaran-sunset',
+    linkedAddOnId: 'sunset-yacht',
+    defaultDayIndex: 2,
+    label: {
+      en: 'Sunrise Catamaran',
+      vi: 'Du Thuyền Catamaran Bình Minh',
+    },
+    priceVnd: 18500000,
+  },
+  {
+    id: 'private-beach-chef',
+    templateId: 'private-chef-firelight',
+    linkedAddOnId: 'beach-firelight',
+    defaultDayIndex: 1,
+    label: {
+      en: 'Private Beach Chef',
+      vi: 'Bếp Trưởng Riêng Bãi Biển',
+    },
+    priceVnd: 9500000,
+  },
+  {
+    id: 'holistic-spa-ritual',
+    templateId: 'overwater-spa',
+    linkedAddOnId: 'couples-spa',
+    defaultDayIndex: 3,
+    label: {
+      en: 'Holistic Spa Ritual',
+      vi: 'Liệu Trình Holistic Spa',
+    },
+    priceVnd: 6800000,
+  },
+  {
+    id: 'vip-airport-transfer',
+    templateId: 'maybach-vip-escort',
+    linkedAddOnId: 'airport-limousine',
+    defaultDayIndex: 1,
+    label: {
+      en: 'VIP Airport Transfer',
+      vi: 'Đưa Đón VIP Sân Bay Maybach',
+    },
+    priceVnd: 4200000,
+  },
+];
+
+export function moveItinerarySlotDay(
+  current: ItinerarySlot[],
+  slotId: string,
+  targetDayIndex: number,
+  maxDays = 7
+): ItinerarySlot[] {
+  const safeDay = Math.max(1, Math.min(Math.max(1, maxDays), Math.round(targetDayIndex)));
+  const exists = current.some((s) => s.id === slotId);
+  if (!exists) return current;
+
+  const updated = current.map((slot) =>
+    slot.id === slotId ? { ...slot, dayIndex: safeDay } : slot
+  );
+  return sortItinerarySlots(updated);
+}
+
+export function getLinkedAddOnIdForTemplate(templateId: string): string | null {
+  const tpl = ITINERARY_TEMPLATES.find((t) => t.id === templateId);
+  return tpl?.linkedAddOnId ?? null;
+}
+
+export function extractLinkedAddOnIds(slots: ItinerarySlot[]): string[] {
+  const result = new Set<string>();
+  for (const slot of slots) {
+    const linked = getLinkedAddOnIdForTemplate(slot.templateId);
+    if (linked) result.add(linked);
+  }
+  return Array.from(result);
+}
+
+export function toggleBespokeExperienceSlot(
+  current: ItinerarySlot[],
+  templateId: string,
+  preferredDayIndex = 1,
+  maxDays = 7
+): { slots: ItinerarySlot[]; active: boolean; linkedAddOnId: string | null } {
+  const linkedAddOnId = getLinkedAddOnIdForTemplate(templateId);
+  const existing = current.filter((s) => s.templateId === templateId);
+  if (existing.length > 0) {
+    return {
+      slots: current.filter((s) => s.templateId !== templateId),
+      active: false,
+      linkedAddOnId,
+    };
+  }
+
+  const clampedDay = Math.max(1, Math.min(maxDays, preferredDayIndex));
+  const next = addItinerarySlot(current, {
+    dayIndex: clampedDay,
+    templateId,
+    notes: 'Synced directly to villa booking folio',
+  });
+  return {
+    slots: next,
+    active: true,
+    linkedAddOnId,
+  };
+}
+
 export function summarizeItinerary(slots: ItinerarySlot[], stayDays: number): ItinerarySummary {
   const safeDays = Math.max(1, Math.min(14, stayDays));
   const byDay: Record<number, ItinerarySlot[]> = {};

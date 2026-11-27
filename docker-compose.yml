@@ -1,0 +1,89 @@
+name: aurelia-phu-quoc-pms
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: aurelia-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: aurelia_pms
+      POSTGRES_USER: aurelia
+      POSTGRES_PASSWORD: ${AURELIA_DB_PASSWORD:-aurelia_dev_secret_change_me}
+    ports:
+      - "5432:5432"
+    volumes:
+      - aurelia_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aurelia -d aurelia_pms"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - aurelia-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: aurelia-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - aurelia_redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - aurelia-net
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: aurelia-pms-api
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=aurelia_pms;Username=aurelia;Password=${AURELIA_DB_PASSWORD:-aurelia_dev_secret_change_me}
+      ConnectionStrings__Redis: redis:6379
+      Cors__AllowedOrigins__0: http://localhost:8080
+      Cors__AllowedOrigins__1: http://localhost:4332
+    ports:
+      - "8081:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"200\" <&3'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - aurelia-net
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: aurelia-web
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - aurelia-net
+
+volumes:
+  aurelia_pgdata:
+  aurelia_redis:
+
+networks:
+  aurelia-net:
+    driver: bridge

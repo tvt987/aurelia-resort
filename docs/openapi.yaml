@@ -1,0 +1,718 @@
+openapi: 3.1.0
+info:
+  title: Aurelia Phu Quoc Resort & Villas — Hospitality PMS & RevPAR Yield API
+  version: 3.0.0
+  summary: Production .NET 10 Minimal API for villa inventory, dynamic seasonal pricing, concurrency-safe reservations, and Direct-vs-OTA RevPAR revenue optimization.
+  description: |
+    Clean Architecture .NET 10 hospitality backend powering **Aurelia Phu Quoc Resort & Villas v3.0**.
+    Enforces strict Vietnam 5-star taxation (5% Service Charge + 10% compounded VAT),
+    thread-safe half-open interval date overlap guards (`startA < endB && startB < endA`),
+    `Idempotency-Key` safe replay semantics, and 30-day Direct Net RevPAR vs 18%-commission OTA analytics.
+  contact:
+    name: Truong Van Tinh — Solution Architect
+    email: tinhkun102@gmail.com
+    url: https://github.com/tvt987/aurelia-resort
+
+servers:
+  - url: http://localhost:8081
+    description: Local Docker Compose / .NET 10 PMS API
+  - url: http://localhost:8080
+    description: Local Nginx Gateway (proxying /api/* to PMS API)
+
+tags:
+  - name: System
+    description: Health telemetry and runtime metadata
+  - name: Inventory
+    description: Signature Phu Quoc villa categories and unit pools
+  - name: Pricing
+    description: Seasonal, weekend, promo, and Vietnam 5-star tax quote engine
+  - name: Reservations
+    description: Idempotent, overlap-guarded direct villa bookings
+  - name: Yield
+    description: General Manager RevPAR / ADR Direct-vs-OTA revenue analytics
+
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Service health and PMS estate counters
+      operationId: getHealth
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service, version, runtime, villaCategories, totalEstateVillas, activeReservations, timestampUtc]
+                properties:
+                  status:
+                    type: string
+                    const: healthy
+                  service:
+                    type: string
+                    example: aurelia-phu-quoc-pms-api
+                  version:
+                    type: string
+                    example: 3.0.0
+                  runtime:
+                    type: string
+                    example: "10.0.0"
+                  villaCategories:
+                    type: integer
+                    example: 6
+                  totalEstateVillas:
+                    type: integer
+                    example: 28
+                  activeReservations:
+                    type: integer
+                    example: 3
+                  timestampUtc:
+                    type: string
+                    format: date-time
+
+  /api/v1/villas:
+    get:
+      tags: [Inventory]
+      summary: List all 6 signature Phu Quoc villa categories and unit codes
+      operationId: listVillas
+      responses:
+        "200":
+          description: Villa catalog with rates, occupancy limits, and assignable physical unit codes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [resort, location, totalCategories, totalEstateVillas, villas]
+                properties:
+                  resort:
+                    type: string
+                  location:
+                    type: string
+                  totalCategories:
+                    type: integer
+                    example: 6
+                  totalEstateVillas:
+                    type: integer
+                    example: 28
+                  villas:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/VillaSummary"
+
+  /api/v1/pricing/quote:
+    post:
+      tags: [Pricing]
+      summary: Calculate dynamic seasonal, weekend, promo, add-on, and tax-inclusive villa quote
+      operationId: calculatePricingQuote
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PricingQuoteRequest"
+      responses:
+        "200":
+          description: Valid itemized folio quote
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PricingQuoteResult"
+        "400":
+          description: Invalid villa, date window, or occupancy constraint
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+
+  /api/v1/reservations:
+    post:
+      tags: [Reservations]
+      summary: Create an idempotent, overlap-guarded direct villa reservation
+      description: |
+        Requires an `Idempotency-Key` header. Uses a thread-safe half-open interval intersection
+        guard (`startA < endB && startB < endA`) per physical villa unit:
+        - Back-to-back check-out/check-in (`[Jan 1..Jan 3]` + `[Jan 3..Jan 5]`) succeeds with `201 Created`.
+        - Any overlapping stay on an exhausted villa pool or explicit unit returns `409 Conflict`.
+        - Replaying the same `Idempotency-Key` with identical parameters returns `200 OK` and `Idempotency-Replayed: true`.
+      operationId: createReservation
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Client-generated unique request token (max 128 chars) preventing duplicate bookings on retries.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+            example: aur-req-2026-12-10-001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateReservationRequest"
+      responses:
+        "201":
+          description: New villa reservation confirmed and locked
+          headers:
+            Location:
+              description: URI of the created reservation resource
+              schema:
+                type: string
+                example: /api/v1/reservations/AUR-9Q2V
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReservationRecord"
+        "200":
+          description: Safe idempotent replay of an already confirmed reservation
+          headers:
+            Idempotency-Replayed:
+              description: Always "true" when replayed from the idempotency store
+              schema:
+                type: string
+                const: "true"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReservationRecord"
+        "400":
+          description: Missing Idempotency-Key or invalid booking request
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: Overlapping villa date conflict or Idempotency-Key reused with different payload
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ConflictProblemDetails"
+
+  /api/v1/reservations/{bookingCode}:
+    get:
+      tags: [Reservations]
+      summary: Retrieve a confirmed reservation by VIP booking code
+      operationId: getReservationByCode
+      parameters:
+        - name: bookingCode
+          in: path
+          required: true
+          schema:
+            type: string
+            example: AUR-9Q2V
+      responses:
+        "200":
+          description: Reservation record found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReservationRecord"
+        "404":
+          description: No active reservation matching bookingCode
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+
+  /api/v1/yield/revpar-forecast:
+    post:
+      tags: [Yield]
+      summary: Simulate 30-day Direct Net RevPAR vs 18%-commission OTA RevPAR and profit recovery
+      operationId: forecastRevParYield
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/YieldForecastRequest"
+      responses:
+        "200":
+          description: 30-day RevPAR, ADR, occupancy curve, and Direct-vs-OTA profit recovery forecast
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/YieldForecastResponse"
+        "400":
+          description: Out-of-bounds yield lever parameters or unknown villaId
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+
+components:
+  schemas:
+    VillaSummary:
+      type: object
+      required: [id, code, nameEn, viewType, bedrooms, areaSqm, baseRateVnd, baseRateUsd, maxGuests, availableUnits, estateInventoryUnits, unitCodes]
+      properties:
+        id:
+          type: string
+          example: oceanfront-pool
+        code:
+          type: string
+          example: V-01
+        nameEn:
+          type: string
+          example: Oceanfront Infinity Pool Villa
+        nameVi:
+          type: string
+        viewType:
+          type: string
+          enum: [oceanfront, cliffside, lagoon]
+        bedrooms:
+          type: integer
+        areaSqm:
+          type: integer
+        poolLengthM:
+          type: integer
+        elevationM:
+          type: integer
+        sunsetBearing:
+          type: string
+        directSunset:
+          type: boolean
+        baseRateVnd:
+          type: integer
+          format: int64
+          example: 21800000
+        baseRateUsd:
+          type: number
+          example: 858.27
+        baseOccupancy:
+          type: integer
+        maxAdults:
+          type: integer
+        maxGuests:
+          type: integer
+        extraGuestFeeVnd:
+          type: integer
+          format: int64
+        availableUnits:
+          type: integer
+        estateInventoryUnits:
+          type: integer
+        unitCodes:
+          type: array
+          items:
+            type: string
+            example: V-01-U1
+
+    PricingQuoteRequest:
+      type: object
+      required: [villaId, checkIn, checkOut]
+      properties:
+        villaId:
+          type: string
+          example: oceanfront-pool
+        checkIn:
+          type: string
+          format: date
+          example: "2026-12-24"
+        checkOut:
+          type: string
+          format: date
+          example: "2026-12-27"
+        adults:
+          type: integer
+          default: 2
+        children:
+          type: integer
+          default: 0
+        addOnIds:
+          type: array
+          items:
+            type: string
+          example: ["floating-breakfast", "sunset-yacht"]
+        promoCode:
+          type: string
+          nullable: true
+          example: AURELIA15
+        referenceToday:
+          type: string
+          format: date
+          nullable: true
+
+    PricingQuoteResult:
+      type: object
+      required: [valid, villaId, checkIn, checkOut, nights, roomNetSubtotalVnd, serviceChargeVnd, vatVnd, grandTotalVnd, depositVnd]
+      properties:
+        valid:
+          type: boolean
+        validationError:
+          type: string
+          nullable: true
+        villaId:
+          type: string
+        villaCode:
+          type: string
+        villaNameEn:
+          type: string
+        checkIn:
+          type: string
+          format: date
+        checkOut:
+          type: string
+          format: date
+        nights:
+          type: integer
+        adults:
+          type: integer
+        children:
+          type: integer
+        totalGuests:
+          type: integer
+        leadDays:
+          type: integer
+        averageNightlyVnd:
+          type: integer
+          format: int64
+        roomBaseSubtotalVnd:
+          type: integer
+          format: int64
+        extraGuests:
+          type: integer
+        extraGuestSubtotalVnd:
+          type: integer
+          format: int64
+        roomGrossSubtotalVnd:
+          type: integer
+          format: int64
+        roomNetSubtotalVnd:
+          type: integer
+          format: int64
+        addOnsSubtotalVnd:
+          type: integer
+          format: int64
+        taxableSubtotalVnd:
+          type: integer
+          format: int64
+        serviceChargeVnd:
+          type: integer
+          format: int64
+        vatVnd:
+          type: integer
+          format: int64
+        grandTotalVnd:
+          type: integer
+          format: int64
+        grandTotalUsd:
+          type: number
+        depositVnd:
+          type: integer
+          format: int64
+        depositUsd:
+          type: number
+        balanceOnArrivalVnd:
+          type: integer
+          format: int64
+        freeCancellationUntil:
+          type: string
+          format: date
+        complimentaryTransferUnlocked:
+          type: boolean
+
+    CreateReservationRequest:
+      type: object
+      required: [villaId, checkIn, checkOut, adults, children, guestName, guestEmail]
+      properties:
+        villaId:
+          type: string
+          example: imperial-headland
+        villaUnitCode:
+          type: string
+          nullable: true
+          example: V-06-U1
+        checkIn:
+          type: string
+          format: date
+          example: "2027-01-10"
+        checkOut:
+          type: string
+          format: date
+          example: "2027-01-13"
+        adults:
+          type: integer
+          example: 4
+        children:
+          type: integer
+          example: 0
+        guestName:
+          type: string
+          example: Truong Van Tinh
+        guestEmail:
+          type: string
+          format: email
+          example: tinhkun102@gmail.com
+        guestPhone:
+          type: string
+          nullable: true
+          example: "+84 931 467 024"
+        arrivalTime:
+          type: string
+          default: "14:00"
+        specialRequests:
+          type: string
+          nullable: true
+        addOnIds:
+          type: array
+          items:
+            type: string
+        promoCode:
+          type: string
+          nullable: true
+
+    ReservationRecord:
+      type: object
+      required: [bookingCode, idempotencyKey, status, villaId, villaUnitCode, checkIn, checkOut, nights, grandTotalVnd, depositVnd, createdAtUtc]
+      properties:
+        bookingCode:
+          type: string
+          example: AUR-8K4M
+        idempotencyKey:
+          type: string
+        status:
+          type: string
+          example: confirmed_pending_deposit
+        villaId:
+          type: string
+        villaCode:
+          type: string
+        villaUnitCode:
+          type: string
+          example: V-06-U1
+        villaNameEn:
+          type: string
+        checkIn:
+          type: string
+          format: date
+        checkOut:
+          type: string
+          format: date
+        nights:
+          type: integer
+        adults:
+          type: integer
+        children:
+          type: integer
+        guestName:
+          type: string
+        guestEmail:
+          type: string
+        guestPhone:
+          type: string
+        arrivalTime:
+          type: string
+        specialRequests:
+          type: string
+        promoCode:
+          type: string
+          nullable: true
+        addOnIds:
+          type: array
+          items:
+            type: string
+        roomNetSubtotalVnd:
+          type: integer
+          format: int64
+        addOnsSubtotalVnd:
+          type: integer
+          format: int64
+        serviceChargeVnd:
+          type: integer
+          format: int64
+        vatVnd:
+          type: integer
+          format: int64
+        grandTotalVnd:
+          type: integer
+          format: int64
+        grandTotalUsd:
+          type: number
+        depositVnd:
+          type: integer
+          format: int64
+        depositUsd:
+          type: number
+        createdAtUtc:
+          type: string
+          format: date-time
+
+    YieldForecastRequest:
+      type: object
+      properties:
+        villaId:
+          type: string
+          default: all
+          example: all
+        startDate:
+          type: string
+          format: date
+          nullable: true
+        horizonDays:
+          type: integer
+          minimum: 7
+          maximum: 60
+          default: 30
+        peakWeekendSurgePercent:
+          type: integer
+          minimum: 0
+          maximum: 45
+          default: 18
+        directBookingDiscountPercent:
+          type: integer
+          minimum: 0
+          maximum: 15
+          default: 8
+        minStayNights:
+          type: integer
+          minimum: 1
+          maximum: 5
+          default: 2
+        otaCommissionRate:
+          type: number
+          minimum: 0.05
+          maximum: 0.35
+          default: 0.18
+
+    YieldDayForecast:
+      type: object
+      required: [dayIndex, date, seasonTier, isWeekend, projectedOccupancyPercent, grossAdrVnd, directNetRevParVnd, otaNetRevParVnd, dailyProfitRecoveryVnd]
+      properties:
+        dayIndex:
+          type: integer
+        date:
+          type: string
+          format: date
+        seasonTier:
+          type: string
+          enum: [green, high, peak]
+        isWeekend:
+          type: boolean
+        baselineOccupancyPercent:
+          type: number
+        projectedOccupancyPercent:
+          type: number
+        grossAdrVnd:
+          type: integer
+          format: int64
+        directNetAdrVnd:
+          type: integer
+          format: int64
+        otaNetAdrVnd:
+          type: integer
+          format: int64
+        directNetRevParVnd:
+          type: integer
+          format: int64
+        otaNetRevParVnd:
+          type: integer
+          format: int64
+        dailyProfitRecoveryVnd:
+          type: integer
+          format: int64
+        occupiedVillas:
+          type: number
+
+    YieldForecastResponse:
+      type: object
+      required: [villaId, inventoryUnits, horizonDays, avgOccupancyPercent, avgDirectNetRevParVnd, avgOtaNetRevParVnd, monthlyProfitRecoveryVnd, days]
+      properties:
+        villaId:
+          type: string
+        villaNameEn:
+          type: string
+        inventoryUnits:
+          type: integer
+        startDate:
+          type: string
+          format: date
+        horizonDays:
+          type: integer
+        peakWeekendSurgePercent:
+          type: integer
+        directBookingDiscountPercent:
+          type: integer
+        minStayNights:
+          type: integer
+        otaCommissionRate:
+          type: number
+        directChannelSharePercent:
+          type: integer
+        avgOccupancyPercent:
+          type: number
+        avgGrossAdrVnd:
+          type: integer
+          format: int64
+        avgDirectNetAdrVnd:
+          type: integer
+          format: int64
+        avgOtaNetAdrVnd:
+          type: integer
+          format: int64
+        avgDirectNetRevParVnd:
+          type: integer
+          format: int64
+        avgDirectNetRevParUsd:
+          type: number
+        avgOtaNetRevParVnd:
+          type: integer
+          format: int64
+        avgOtaNetRevParUsd:
+          type: number
+        revParLiftVnd:
+          type: integer
+          format: int64
+        revParLiftPercent:
+          type: number
+        monthlyDirectNetRevenueVnd:
+          type: integer
+          format: int64
+        monthlyOtaNetRevenueVnd:
+          type: integer
+          format: int64
+        monthlyProfitRecoveryVnd:
+          type: integer
+          format: int64
+        monthlyProfitRecoveryUsd:
+          type: number
+        annualizedProfitRecoveryVnd:
+          type: integer
+          format: int64
+        annualizedProfitRecoveryUsd:
+          type: number
+        peakRevParDay:
+          $ref: "#/components/schemas/YieldDayForecast"
+        days:
+          type: array
+          items:
+            $ref: "#/components/schemas/YieldDayForecast"
+
+    ProblemDetails:
+      type: object
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        errorCode:
+          type: string
+
+    ConflictProblemDetails:
+      allOf:
+        - $ref: "#/components/schemas/ProblemDetails"
+        - type: object
+          properties:
+            conflictingBookingCode:
+              type: string
+            conflictingCheckIn:
+              type: string
+              format: date
+            conflictingCheckOut:
+              type: string
+              format: date
