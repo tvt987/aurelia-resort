@@ -68,7 +68,7 @@ export function VietQrSvg({ emvPayload, className = 'h-44 w-44' }: VietQrSvgProp
       viewBox={`0 0 ${viewSize} ${viewSize}`}
       className={className}
       role="img"
-      aria-label="Dynamic Techcombank VietQR EMVCo NAPAS 247 payment code"
+      aria-label="Dynamic MBBank VietQR EMVCo NAPAS 247 payment code"
       shapeRendering="crispEdges"
     >
       <rect width={viewSize} height={viewSize} fill="#ffffff" />

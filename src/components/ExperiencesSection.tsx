@@ -1,13 +1,27 @@
 import { formatMoney } from '../engines/booking';
 import { CURATED_ADDONS, type Currency, type Locale } from '../engines/catalog';
+import type { ItineraryPeriod, ItinerarySlot } from '../engines/itineraryEngine';
 import { getCopy } from '../i18n/copy';
+import { ConciergeItinerarySection } from './ConciergeItinerarySection';
 import { CheckIcon, SparkleWaveIcon } from './Icons';
 
 interface ExperiencesSectionProps {
   locale: Locale;
   currency: Currency;
+  checkIn: string;
+  stayNights: number;
   selectedAddOnIds: string[];
+  itinerarySlots: ItinerarySlot[];
   onToggleAddOn: (addOnId: string) => void;
+  onAddItinerarySlot: (params: {
+    dayIndex: number;
+    period: ItineraryPeriod;
+    templateId: string;
+    notes: string;
+  }) => void;
+  onRemoveItinerarySlot: (slotId: string) => void;
+  onResetItinerarySample: () => void;
+  onExportItineraryMarkdown: () => void;
 }
 
 const CATEGORY_LABELS: Record<
@@ -23,8 +37,15 @@ const CATEGORY_LABELS: Record<
 export function ExperiencesSection({
   locale,
   currency,
+  checkIn,
+  stayNights,
   selectedAddOnIds,
+  itinerarySlots,
   onToggleAddOn,
+  onAddItinerarySlot,
+  onRemoveItinerarySlot,
+  onResetItinerarySample,
+  onExportItineraryMarkdown,
 }: ExperiencesSectionProps) {
   const copy = getCopy(locale);
 
@@ -167,6 +188,19 @@ export function ExperiencesSection({
             );
           })}
         </div>
+
+        {/* Concierge Day-by-Day Stay Itinerary Builder (Guest Vault persisted) */}
+        <ConciergeItinerarySection
+          locale={locale}
+          currency={currency}
+          checkIn={checkIn}
+          stayNights={stayNights}
+          slots={itinerarySlots}
+          onAddSlot={onAddItinerarySlot}
+          onRemoveSlot={onRemoveItinerarySlot}
+          onResetSample={onResetItinerarySample}
+          onExportMarkdown={onExportItineraryMarkdown}
+        />
       </div>
     </section>
   );

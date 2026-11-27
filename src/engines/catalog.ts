@@ -1,6 +1,7 @@
 export type Locale = 'en' | 'vi';
 export type Currency = 'VND' | 'USD';
 export type ThemeMode = 'light' | 'dark';
+export type AmbianceMode = 'daylight' | 'golden_hour' | 'starlight';
 
 export interface BilingualText {
   en: string;
@@ -91,9 +92,9 @@ export const VAT_RATE = 0.10;
 export const DEPOSIT_RATIO = 0.30;
 
 export const VIETQR_ACCOUNT = {
-  bankName: 'Techcombank',
-  bankBin: '970407',
-  accountNumber: '19077742964012',
+  bankName: 'MBBank',
+  bankBin: '970422',
+  accountNumber: '0325456574',
   accountName: 'TRUONG VAN TINH',
   branch: 'Ho Chi Minh City Priority Desk',
 } as const;

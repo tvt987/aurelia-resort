@@ -251,16 +251,20 @@ describe('VietQR EMVCo Payload, 21x21 Check-In QR & ICS Calendar Export', () => 
     expect(computeCrc16Ccitt('123456789')).toBe('29B1');
   });
 
-  it('builds a valid EMVCo NAPAS 247 VietQR string for Techcombank 970407 / 19077742964012', () => {
+  it('builds a valid EMVCo NAPAS 247 VietQR string for MBBank 970422 / 0325456574', () => {
     const payload = buildVietQrEmvPayload({
       amountVnd: 15600000,
       description: 'AUR-7K4M AURELIA DEPOSIT',
     });
 
+    expect(VIETQR_ACCOUNT.bankName).toBe('MBBank');
+    expect(VIETQR_ACCOUNT.bankBin).toBe('970422');
+    expect(VIETQR_ACCOUNT.accountNumber).toBe('0325456574');
+    expect(VIETQR_ACCOUNT.accountName).toBe('TRUONG VAN TINH');
     expect(payload.startsWith('000201010212')).toBe(true);
     expect(payload).toContain('A000000727');
-    expect(payload).toContain(VIETQR_ACCOUNT.bankBin);
-    expect(payload).toContain(VIETQR_ACCOUNT.accountNumber);
+    expect(payload).toContain('970422');
+    expect(payload).toContain('0325456574');
     expect(payload).toContain('QRIBFTTA');
     expect(payload).toContain('5303704');
     expect(payload).toContain('540815600000');
@@ -452,7 +456,7 @@ describe('Catalog, Masterplan Integrity & Scannable VietQR Matrix', () => {
     }
   });
 
-  it('encodes Techcombank VietQR EMVCo payload into a valid ISO/IEC 18004 QR matrix offline', () => {
+  it('encodes MBBank VietQR EMVCo payload into a valid ISO/IEC 18004 QR matrix offline', () => {
     const payload = buildVietQrEmvPayload({
       amountVnd: 22450000,
       description: 'AUR-9Q2V AURELIA DEPOSIT',
@@ -461,6 +465,37 @@ describe('Catalog, Masterplan Integrity & Scannable VietQR Matrix', () => {
     expect(qr.modules.size).toBeGreaterThanOrEqual(29);
     // Verify top-left finder origin module is dark
     expect(qr.modules.get(0, 0)).toBeTruthy();
+  });
+
+  it('rejects stays overlapping soldOutDates and applies customNightRates from dynamic yield heatmap', () => {
+    const blocked = calculateBookingQuote({
+      villaId: 'oceanfront-pool',
+      checkIn: '2026-12-01',
+      checkOut: '2026-12-04',
+      adults: 2,
+      children: 0,
+      addOnIds: [],
+      soldOutDates: ['2026-12-02'],
+    });
+    expect(blocked.valid).toBe(false);
+    expect(blocked.validationError).toBe('SOLD_OUT_CONFLICT');
+    expect(blocked.conflictingSoldOutDates).toEqual(['2026-12-02']);
+
+    const yieldPriced = calculateBookingQuote({
+      villaId: 'oceanfront-pool',
+      checkIn: '2026-12-01',
+      checkOut: '2026-12-03',
+      adults: 2,
+      children: 0,
+      addOnIds: [],
+      customNightRates: {
+        '2026-12-01': 20000000,
+        '2026-12-02': 25000000,
+      },
+    });
+    expect(yieldPriced.valid).toBe(true);
+    expect(yieldPriced.roomBaseSubtotalVnd).toBe(45000000);
+    expect(yieldPriced.averageNightlyVnd).toBe(22500000);
   });
 
   it('ensures zero non-ASCII emojis exist in catalog bilingual titles', () => {

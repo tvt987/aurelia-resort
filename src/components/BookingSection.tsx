@@ -1,5 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import {
+  findEarliestAvailableRange,
+  type AvailabilityWindow,
+} from '../engines/availabilityEngine';
+import {
   addDaysIso,
   formatDisplayDate,
   formatMoney,
@@ -8,6 +12,7 @@ import {
 } from '../engines/booking';
 import { CURATED_ADDONS, PROMO_CODES, VILLAS, type Currency, type Locale } from '../engines/catalog';
 import { getCopy } from '../i18n/copy';
+import { AvailabilityHeatmapCalendar } from './AvailabilityHeatmapCalendar';
 import { ArrowRightIcon, CalendarIcon, CheckIcon, QrIcon } from './Icons';
 
 export interface GuestDraft {
@@ -22,6 +27,7 @@ interface BookingSectionProps {
   locale: Locale;
   currency: Currency;
   selectedVillaId: string;
+  availability: AvailabilityWindow;
   checkIn: string;
   checkOut: string;
   adults: number;
@@ -51,6 +57,7 @@ export function BookingSection({
   locale,
   currency,
   selectedVillaId,
+  availability,
   checkIn,
   checkOut,
   adults,
@@ -90,10 +97,26 @@ export function BookingSection({
     const today = getTodayIsoLocal();
     if (kind === 'weekend') {
       const fri = getNextFridayIso(today);
-      onDatesChange(fri, addDaysIso(fri, 2));
+      const weekendOpen = findEarliestAvailableRange(availability, 2, 1);
+      // Prefer next Friday if open; otherwise first clean 2N range in heatmap
+      const friBlocked =
+        availability.soldOutDates.includes(fri) ||
+        availability.soldOutDates.includes(addDaysIso(fri, 1));
+      if (!friBlocked) {
+        onDatesChange(fri, addDaysIso(fri, 2));
+      } else if (weekendOpen) {
+        onDatesChange(weekendOpen.checkIn, weekendOpen.checkOut);
+      } else {
+        onDatesChange(fri, addDaysIso(fri, 2));
+      }
     } else if (kind === 'romantic') {
-      const start = addDaysIso(today, 12);
-      onDatesChange(start, addDaysIso(start, 3));
+      const open3 = findEarliestAvailableRange(availability, 3, 9);
+      if (open3) {
+        onDatesChange(open3.checkIn, open3.checkOut);
+      } else {
+        const start = addDaysIso(today, 10);
+        onDatesChange(start, addDaysIso(start, 3));
+      }
     } else {
       const year = Number(today.slice(0, 4));
       const festiveStart = `${year}-12-24`;
@@ -127,6 +150,8 @@ export function BookingSection({
         return copy.booking.errMaxAdults;
       case 'EXCEEDS_MAX_GUESTS':
         return copy.booking.errMaxGuests;
+      case 'SOLD_OUT_CONFLICT':
+        return `${copy.booking.errSoldOut} (${quote.conflictingSoldOutDates.map((d) => formatDisplayDate(d, locale)).join(', ')})`;
       default:
         return null;
     }
@@ -271,6 +296,16 @@ export function BookingSection({
                   />
                 </label>
               </div>
+
+              {/* Interactive 30-Day Availability & Dynamic Yield Heatmap Calendar */}
+              <AvailabilityHeatmapCalendar
+                locale={locale}
+                currency={currency}
+                availability={availability}
+                checkIn={checkIn}
+                checkOut={checkOut}
+                onSelectRange={onDatesChange}
+              />
 
               {/* Night-by-Night Seasonal Multiplier Pills */}
               {quote.nightBreakdowns.length > 0 && (
@@ -794,13 +829,13 @@ export function BookingSection({
                     className="border-t pt-3"
                     style={{ borderColor: 'var(--border-strong)' }}
                   >
-                    <div className="flex items-baseline justify-between gap-2">
-                      <dt className="text-xs font-semibold tracking-wider text-[var(--ink-primary)] uppercase">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <dt className="text-[11px] font-semibold tracking-wider text-[var(--ink-primary)] uppercase">
                         {copy.booking.grandTotal}
                       </dt>
                       <dd
                         data-testid="folio-grand-total"
-                        className="font-mono-num text-xl font-bold text-[var(--ink-primary)]"
+                        className="font-mono-num shrink-0 whitespace-nowrap text-lg font-bold text-[var(--ink-primary)] sm:text-xl"
                       >
                         {formatMoney(quote.grandTotalVnd, currency, locale)}
                       </dd>

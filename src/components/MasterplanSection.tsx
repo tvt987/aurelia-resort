@@ -4,6 +4,7 @@ import {
   CURATED_ADDONS,
   MASTERPLAN_PINS,
   VILLAS,
+  type AmbianceMode,
   type Currency,
   type Locale,
   type MasterplanPin,
@@ -17,6 +18,7 @@ type PinFilter = 'all' | 'villa' | 'facility' | 'sunset';
 interface MasterplanSectionProps {
   locale: Locale;
   currency: Currency;
+  ambiance: AmbianceMode;
   selectedVillaId: string;
   selectedAddOnIds: string[];
   onSelectVillaForBooking: (villaId: string) => void;
@@ -27,6 +29,7 @@ interface MasterplanSectionProps {
 export function MasterplanSection({
   locale,
   currency,
+  ambiance,
   selectedVillaId,
   selectedAddOnIds,
   onSelectVillaForBooking,
@@ -139,13 +142,39 @@ export function MasterplanSection({
                     <stop offset="100%" stopColor="var(--map-water-shallow)" />
                   </linearGradient>
                   <linearGradient id="sunsetBeam" x1="0" y1="0.5" x2="1" y2="0.5">
-                    <stop offset="0%" stopColor="#d5ae72" stopOpacity="0.48" />
-                    <stop offset="100%" stopColor="#d5ae72" stopOpacity="0" />
+                    <stop
+                      offset="0%"
+                      stopColor={
+                        ambiance === 'starlight'
+                          ? '#9ec5e8'
+                          : ambiance === 'daylight'
+                            ? '#faf0cf'
+                            : '#d5ae72'
+                      }
+                      stopOpacity={ambiance === 'starlight' ? '0.28' : ambiance === 'daylight' ? '0.32' : '0.48'}
+                    />
+                    <stop
+                      offset="100%"
+                      stopColor={ambiance === 'starlight' ? '#9ec5e8' : '#d5ae72'}
+                      stopOpacity="0"
+                    />
                   </linearGradient>
                 </defs>
 
                 {/* Coral Sea Backdrop */}
-                <rect width="880" height="500" fill="url(#seaGrad)" />
+                <rect
+                  width="880"
+                  height="500"
+                  fill="url(#seaGrad)"
+                  style={{
+                    filter:
+                      ambiance === 'starlight'
+                        ? 'brightness(0.68) contrast(1.12)'
+                        : ambiance === 'daylight'
+                          ? 'brightness(1.08) saturate(1.1)'
+                          : undefined,
+                  }}
+                />
 
                 {/* Bathymetric Reef Contours */}
                 <path

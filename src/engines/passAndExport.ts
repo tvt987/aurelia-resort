@@ -107,7 +107,7 @@ function tlv(id: string, value: string): string {
 
 /**
  * Generates an official EMVCo VietQR (NAPAS 247) payment payload string
- * compatible with Vietnamese banking apps (Techcombank BIN 970407).
+ * compatible with Vietnamese banking apps (MBBank BIN 970422).
  */
 export function buildVietQrEmvPayload(params: {
   amountVnd: number;
@@ -277,7 +277,7 @@ export function generateReservationIcs(
     `${locale === 'vi' ? 'Biệt thự' : 'Residence'}: ${villaName} (${reservation.villaCode})`,
     `${locale === 'vi' ? 'Số khách' : 'Occupancy'}: ${reservation.adults} ${locale === 'vi' ? 'Người lớn' : 'Adults'}, ${reservation.children} ${locale === 'vi' ? 'Trẻ em' : 'Children'}`,
     `${locale === 'vi' ? 'Tổng thanh toán' : 'Total Folio'}: ${formatMoney(reservation.grandTotalVnd, 'VND', locale)} (~$${Math.round(reservation.grandTotalUsd)} USD)`,
-    `${locale === 'vi' ? 'Đặt cọc VietQR (30%)' : 'VietQR Deposit (30%)'}: ${formatMoney(reservation.depositVnd, 'VND', locale)} · Techcombank ${VIETQR_ACCOUNT.accountNumber}`,
+    `${locale === 'vi' ? 'Đặt cọc VietQR (30%)' : 'VietQR Deposit (30%)'}: ${formatMoney(reservation.depositVnd, 'VND', locale)} · ${VIETQR_ACCOUNT.bankName} ${VIETQR_ACCOUNT.accountNumber}`,
     addOnNames
       ? `${locale === 'vi' ? 'Trải nghiệm kèm theo' : 'Curated Experiences'}: ${addOnNames}`
       : '',

@@ -56,6 +56,8 @@ export interface BookingQuoteInput {
   addOnIds: string[];
   promoCode?: string;
   referenceTodayIso?: string;
+  customNightRates?: Record<string, number>;
+  soldOutDates?: string[];
 }
 
 export interface BookingQuote {
@@ -68,7 +70,9 @@ export interface BookingQuote {
     | 'MAX_STAY_EXCEEDED'
     | 'MIN_ONE_ADULT'
     | 'EXCEEDS_MAX_ADULTS'
-    | 'EXCEEDS_MAX_GUESTS';
+    | 'EXCEEDS_MAX_GUESTS'
+    | 'SOLD_OUT_CONFLICT';
+  conflictingSoldOutDates: string[];
   villa: VillaCategory;
   checkIn: string;
   checkOut: string;
@@ -328,15 +332,33 @@ export function calculateBookingQuote(input: BookingQuoteInput): BookingQuote {
 
   const occupancy = validateOccupancy(villa, input.adults, input.children);
 
+  const soldOutSet = new Set(input.soldOutDates ?? []);
+  const candidateNights =
+    validVilla && startParsed && endParsed && rawNights > 0 && rawNights <= MAX_STAY_NIGHTS
+      ? enumerateStayNights(input.checkIn, input.checkOut)
+      : [];
+  const conflictingSoldOutDates = candidateNights.filter((iso) => soldOutSet.has(iso));
+
   let validationError: BookingQuote['validationError'] = null;
   if (!validVilla) validationError = 'INVALID_VILLA';
   else if (!startParsed || !endParsed) validationError = 'INVALID_DATES';
   else if (rawNights <= 0) validationError = 'CHECKOUT_BEFORE_CHECKIN';
   else if (rawNights > MAX_STAY_NIGHTS) validationError = 'MAX_STAY_EXCEEDED';
+  else if (conflictingSoldOutDates.length > 0) validationError = 'SOLD_OUT_CONFLICT';
   else if (!occupancy.valid) validationError = occupancy.errorCode;
 
-  const nightDates = validationError ? [] : enumerateStayNights(input.checkIn, input.checkOut);
-  const nightBreakdowns = nightDates.map((iso) => getNightBreakdown(villa, iso));
+  const nightDates = validationError ? [] : candidateNights;
+  const customRates = input.customNightRates;
+  const nightBreakdowns = nightDates.map((iso) => {
+    const baseBreakdown = getNightBreakdown(villa, iso);
+    if (customRates && typeof customRates[iso] === 'number' && customRates[iso] > 0) {
+      return {
+        ...baseBreakdown,
+        nightlyRateVnd: customRates[iso],
+      };
+    }
+    return baseBreakdown;
+  });
   const nights = nightBreakdowns.length;
   const totalGuests = Math.max(0, input.adults) + Math.max(0, input.children);
 
@@ -386,6 +408,7 @@ export function calculateBookingQuote(input: BookingQuoteInput): BookingQuote {
   return {
     valid: validationError === null && nights > 0,
     validationError,
+    conflictingSoldOutDates,
     villa,
     checkIn: input.checkIn,
     checkOut: input.checkOut,

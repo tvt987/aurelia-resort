@@ -71,6 +71,11 @@ export function Footer({ locale }: FooterProps) {
                 </a>
               </li>
               <li>
+                <a href="#retreats" className="hover:text-[var(--accent-terracotta)]">
+                  {copy.nav.retreats}
+                </a>
+              </li>
+              <li>
                 <a href="#reserve" className="hover:text-[var(--accent-terracotta)]">
                   {copy.nav.reserve}
                 </a>

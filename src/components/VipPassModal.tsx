@@ -232,7 +232,7 @@ export function VipPassModal({
             </div>
           </div>
 
-          {/* Right: Dynamic VietQR Techcombank Deposit */}
+          {/* Right: Dynamic VietQR MBBank Deposit */}
           <div
             className="flex flex-col justify-between rounded-2xl border p-5"
             style={{
@@ -253,7 +253,7 @@ export function VipPassModal({
               <div className="mt-4 flex flex-col items-center rounded-xl border border-[#e2d8c7] bg-white p-3.5 text-[#1c1917]">
                 <VietQrSvg emvPayload={vietQrPayload} className="h-40 w-40" />
                 <div className="font-mono-num mt-2 text-[10px] font-semibold tracking-[0.14em] text-[#564f47] uppercase">
-                  TECHCOMBANK · BIN {VIETQR_ACCOUNT.bankBin} · NAPAS 247
+                  {VIETQR_ACCOUNT.bankName.toUpperCase()} · BIN {VIETQR_ACCOUNT.bankBin} · NAPAS 247
                 </div>
               </div>
 

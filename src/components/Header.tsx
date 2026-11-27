@@ -30,6 +30,7 @@ export function Header({
     { href: '#masterplan', label: copy.nav.masterplan },
     { href: '#villas', label: copy.nav.villas },
     { href: '#experiences', label: copy.nav.experiences },
+    { href: '#retreats', label: copy.nav.retreats },
     { href: '#reserve', label: copy.nav.reserve },
     { href: '#reservations', label: copy.nav.myPass, badge: reservationCount },
   ];
