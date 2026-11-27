@@ -1,11 +1,13 @@
 openapi: 3.1.0
 info:
-  title: Aurelia Phu Quoc Resort & Villas — Hospitality PMS & RevPAR Yield API
-  version: 3.0.0
-  summary: Production .NET 10 Minimal API for villa inventory, dynamic seasonal pricing, concurrency-safe reservations, and Direct-vs-OTA RevPAR revenue optimization.
+  title: Aurelia Phu Quoc Resort & Villas — Hospitality PMS, Estate Masterplan & Dynamic Rate-Rules API
+  version: 4.0.0
+  summary: Production .NET 10 Minimal API for Bai Kem beachfront estate masterplan telemetry, stacked seasonal rate rules with ADR guardrails, villa inventory, concurrency-safe reservations, and Direct-vs-OTA RevPAR revenue optimization.
   description: |
-    Clean Architecture .NET 10 hospitality backend powering **Aurelia Phu Quoc Resort & Villas v3.0**.
-    Enforces strict Vietnam 5-star taxation (5% Service Charge + 10% compounded VAT),
+    Clean Architecture .NET 10 hospitality backend powering **Aurelia Phu Quoc Resort & Villas v4.0**.
+    Provides Bai Kem / Phu Quoc architectural beachfront masterplan coordinates & live occupancy (`V-01..V-06`),
+    stacked dynamic hospitality rate-rule evaluation with `-25%` ADR floor & `+45%` peak cap guardrails,
+    strict Vietnam 5-star taxation (5% Service Charge + 10% compounded VAT),
     thread-safe half-open interval date overlap guards (`startA < endB && startB < endA`),
     `Idempotency-Key` safe replay semantics, and 30-day Direct Net RevPAR vs 18%-commission OTA analytics.
   contact:
@@ -22,10 +24,12 @@ servers:
 tags:
   - name: System
     description: Health telemetry and runtime metadata
+  - name: Estate
+    description: Bai Kem / Phu Quoc Peninsula interactive architectural masterplan & live occupancy
   - name: Inventory
     description: Signature Phu Quoc villa categories and unit pools
   - name: Pricing
-    description: Seasonal, weekend, promo, and Vietnam 5-star tax quote engine
+    description: Seasonal, weekend, promo, stacked rate-rule guardrails, and Vietnam 5-star tax quote engine
   - name: Reservations
     description: Idempotent, overlap-guarded direct villa bookings
   - name: Yield
@@ -54,7 +58,7 @@ paths:
                     example: aurelia-phu-quoc-pms-api
                   version:
                     type: string
-                    example: 3.0.0
+                    example: 4.0.0
                   runtime:
                     type: string
                     example: "10.0.0"
@@ -236,6 +240,59 @@ paths:
                 $ref: "#/components/schemas/YieldForecastResponse"
         "400":
           description: Out-of-bounds yield lever parameters or unknown villaId
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+
+  /api/v1/estate/masterplan:
+    get:
+      tags: [Estate]
+      summary: Retrieve Bai Kem Peninsula beachfront estate masterplan coordinates, elevation, pool m², 258° WSW sunset azimuth & live availability
+      operationId: getEstateMasterplan
+      parameters:
+        - name: date
+          in: query
+          required: false
+          description: Optional ISO stay reference date (YYYY-MM-DD) used to compute live occupancy against active PMS reservations.
+          schema:
+            type: string
+            format: date
+            example: "2027-04-11"
+      responses:
+        "200":
+          description: Full architectural masterplan payload for villas V-01..V-06 and coastal landmarks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EstateMasterplanResponse"
+        "400":
+          description: Malformed reference date query parameter
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+
+  /api/v1/pricing/rate-rules:
+    post:
+      tags: [Pricing]
+      summary: Evaluate stacked seasonal hospitality rate rules with strict -25% floor / +45% cap guardrails and 18% OTA margin & breakeven occupancy comparison
+      operationId: evaluateRateRules
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RateRulesEvaluationRequest"
+      responses:
+        "200":
+          description: Evaluated Net Effective Direct ADR, Direct Margin Recovery (VND/USD), and Breakeven Occupancy vs 18% OTA
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RateRulesEvaluationResponse"
+        "400":
+          description: Unknown villaId or out-of-range stay/commission/occupancy parameter
           content:
             application/problem+json:
               schema:
@@ -716,3 +773,266 @@ components:
             conflictingCheckOut:
               type: string
               format: date
+
+    EstateVillaMasterplanPin:
+      type: object
+      required: [villaId, code, nameEn, svgX, svgY, elevationM, poolAreaSqm, sunsetAzimuthDeg, sunsetAzimuthLabel, distanceToBeachM, occupancyStatus, availableUnits, baseRateVnd, baseRateUsd]
+      properties:
+        villaId:
+          type: string
+          example: oceanfront-pool
+        code:
+          type: string
+          example: V-01
+        nameEn:
+          type: string
+        nameVi:
+          type: string
+        zoneEn:
+          type: string
+        zoneVi:
+          type: string
+        svgX:
+          type: integer
+          example: 342
+        svgY:
+          type: integer
+          example: 306
+        elevationM:
+          type: integer
+          example: 4
+        poolAreaSqm:
+          type: integer
+          example: 48
+        poolLengthM:
+          type: integer
+          example: 12
+        sunsetAzimuthDeg:
+          type: integer
+          example: 258
+        sunsetAzimuthLabel:
+          type: string
+          example: "258° WSW"
+        directSunset:
+          type: boolean
+        distanceToBeachM:
+          type: integer
+          example: 12
+        occupancyStatus:
+          type: string
+          enum: [available, reserved, vip_hold]
+        availableUnits:
+          type: integer
+        estateInventoryUnits:
+          type: integer
+        baseRateVnd:
+          type: integer
+          format: int64
+        baseRateUsd:
+          type: number
+        bedrooms:
+          type: integer
+        areaSqm:
+          type: integer
+        maxGuests:
+          type: integer
+
+    EstateLandmarkPin:
+      type: object
+      required: [id, code, nameEn, svgX, svgY, elevationM, distanceToBeachM, sunsetAzimuthLabel, linkedAddOnId]
+      properties:
+        id:
+          type: string
+          example: coral-reef-jetty
+        code:
+          type: string
+          example: L-01
+        nameEn:
+          type: string
+        zoneEn:
+          type: string
+        svgX:
+          type: integer
+        svgY:
+          type: integer
+        elevationM:
+          type: integer
+        distanceToBeachM:
+          type: integer
+        sunsetAzimuthLabel:
+          type: string
+        directSunset:
+          type: boolean
+        linkedAddOnId:
+          type: string
+
+    EstateMasterplanResponse:
+      type: object
+      required: [resort, peninsula, coordinates, canonicalSunsetAzimuthDeg, canonicalSunsetAzimuthLabel, referenceDate, totalEstateVillas, villas, landmarks, generatedAtUtc]
+      properties:
+        resort:
+          type: string
+        peninsula:
+          type: string
+        coordinates:
+          type: string
+        canonicalSunsetAzimuthDeg:
+          type: integer
+          example: 258
+        canonicalSunsetAzimuthLabel:
+          type: string
+          example: "258° WSW"
+        referenceDate:
+          type: string
+          format: date
+        totalEstateVillas:
+          type: integer
+          example: 28
+        villas:
+          type: array
+          items:
+            $ref: "#/components/schemas/EstateVillaMasterplanPin"
+        landmarks:
+          type: array
+          items:
+            $ref: "#/components/schemas/EstateLandmarkPin"
+        generatedAtUtc:
+          type: string
+          format: date-time
+
+    RateRulesEvaluationRequest:
+      type: object
+      properties:
+        villaId:
+          type: string
+          default: oceanfront-pool
+          example: oceanfront-pool
+        nights:
+          type: integer
+          minimum: 1
+          maximum: 30
+          default: 5
+        earlyBird30D:
+          type: boolean
+          default: false
+        longStay5N:
+          type: boolean
+          default: false
+        tetFestivePeak:
+          type: boolean
+          default: false
+        directWebVipPerks:
+          type: boolean
+          default: true
+        weekendSurgePercent:
+          type: integer
+          minimum: 0
+          maximum: 20
+          default: 0
+        otaCommissionRate:
+          type: number
+          minimum: 0.05
+          maximum: 0.35
+          default: 0.18
+        baselineOtaOccupancyPercent:
+          type: number
+          minimum: 30
+          maximum: 98
+          default: 78
+
+    AppliedRateRuleItem:
+      type: object
+      required: [id, labelEn, active]
+      properties:
+        id:
+          type: string
+        labelEn:
+          type: string
+        deltaPercent:
+          type: integer
+          nullable: true
+        active:
+          type: boolean
+
+    RateRulesEvaluationResponse:
+      type: object
+      required: [villaId, villaCode, nights, baseAdrVnd, effectiveAdjustmentPercent, floorGuardrailApplied, capGuardrailApplied, grossAdjustedAdrVnd, netEffectiveDirectAdrVnd, otaNetAdrVnd, directMarginRecoveryPerNightVnd, breakevenOccupancyVsOtaPercent, appliedRules]
+      properties:
+        villaId:
+          type: string
+        villaCode:
+          type: string
+        villaNameEn:
+          type: string
+        nights:
+          type: integer
+        baseAdrVnd:
+          type: integer
+          format: int64
+        baseAdrUsd:
+          type: number
+        rawStackedAdjustmentPercent:
+          type: integer
+        effectiveAdjustmentPercent:
+          type: integer
+        floorGuardrailApplied:
+          type: boolean
+        capGuardrailApplied:
+          type: boolean
+        minAdrFloorVnd:
+          type: integer
+          format: int64
+        maxAdrCapVnd:
+          type: integer
+          format: int64
+        grossAdjustedAdrVnd:
+          type: integer
+          format: int64
+        grossAdjustedAdrUsd:
+          type: number
+        directPerksTotalStayVnd:
+          type: integer
+          format: int64
+        directPerksCostPerNightVnd:
+          type: integer
+          format: int64
+        directSettlementFeePerNightVnd:
+          type: integer
+          format: int64
+        netEffectiveDirectAdrVnd:
+          type: integer
+          format: int64
+        netEffectiveDirectAdrUsd:
+          type: number
+        otaCommissionRate:
+          type: number
+        otaCommissionPerNightVnd:
+          type: integer
+          format: int64
+        otaNetAdrVnd:
+          type: integer
+          format: int64
+        otaNetAdrUsd:
+          type: number
+        directMarginRecoveryPerNightVnd:
+          type: integer
+          format: int64
+        directMarginRecoveryPerNightUsd:
+          type: number
+        stayDirectMarginRecoveryVnd:
+          type: integer
+          format: int64
+        stayDirectMarginRecoveryUsd:
+          type: number
+        baselineOtaOccupancyPercent:
+          type: number
+        breakevenOccupancyVsOtaPercent:
+          type: number
+        occupancyCushionPoints:
+          type: number
+        directBeatsOta:
+          type: boolean
+        appliedRules:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppliedRateRuleItem"

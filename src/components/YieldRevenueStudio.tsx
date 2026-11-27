@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { formatDisplayDate, formatMoney } from '../engines/booking';
 import { VILLAS, type Currency, type Locale } from '../engines/catalog';
+import { evaluateRateRules } from '../engines/rateRulesEngine';
 import {
   calculateRevParForecast,
   MAX_DIRECT_DISCOUNT_PERCENT,
@@ -11,7 +12,7 @@ import {
   MIN_STAY_NIGHTS_LIMIT,
 } from '../engines/yieldRevenueEngine';
 import { getCopy } from '../i18n/copy';
-import { CrownIcon, ShieldCheckIcon, SparkleWaveIcon } from './Icons';
+import { CheckIcon, CrownIcon, ShieldCheckIcon, SparkleWaveIcon } from './Icons';
 
 export interface YieldRevenueStudioProps {
   locale: Locale;
@@ -33,6 +34,39 @@ export function YieldRevenueStudio({
   const [directDiscount, setDirectDiscount] = useState<number>(8);
   const [minStayNights, setMinStayNights] = useState<number>(2);
   const [inspectedDayIdx, setInspectedDayIdx] = useState<number | null>(null);
+
+  // Dynamic Hospitality Rate-Rule & Channel Mix Optimizer (v4.0)
+  const [earlyBird30D, setEarlyBird30D] = useState<boolean>(false);
+  const [longStay5N, setLongStay5N] = useState<boolean>(false);
+  const [tetFestivePeak, setTetFestivePeak] = useState<boolean>(false);
+  const [directWebVipPerks, setDirectWebVipPerks] = useState<boolean>(true);
+  const [ruleStayNights, setRuleStayNights] = useState<number>(5);
+  const [baselineOtaOcc, setBaselineOtaOcc] = useState<number>(78);
+  const [weekendCompression, setWeekendCompression] = useState<number>(0);
+
+  const rateRuleEval = useMemo(
+    () =>
+      evaluateRateRules({
+        villaId: scopeVillaId,
+        nights: ruleStayNights,
+        earlyBird30D,
+        longStay5N,
+        tetFestivePeak,
+        directWebVipPerks,
+        weekendSurgePercent: weekendCompression,
+        baselineOtaOccupancyPercent: baselineOtaOcc,
+      }),
+    [
+      scopeVillaId,
+      ruleStayNights,
+      earlyBird30D,
+      longStay5N,
+      tetFestivePeak,
+      directWebVipPerks,
+      weekendCompression,
+      baselineOtaOcc,
+    ]
+  );
 
   const forecast = useMemo(
     () =>
@@ -713,6 +747,357 @@ export function YieldRevenueStudio({
                 <span className="font-mono-num rounded-full border px-2.5 py-0.5 text-[10px] font-semibold" style={{ borderColor: 'var(--border-strong)' }}>
                   API Parity: POST /api/v1/yield/revpar-forecast
                 </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* v4.0 Dynamic Hospitality Rate-Rule & Channel Mix Optimizer */}
+        <div
+          data-testid="rate-rules-optimizer"
+          className="surface-card mt-8 rounded-2xl p-5 sm:p-6 lg:p-7"
+        >
+          <div className="flex flex-col gap-4 border-b pb-5 lg:flex-row lg:items-end lg:justify-between" style={{ borderColor: 'var(--border-hairline)' }}>
+            <div className="max-w-3xl">
+              <div className="text-[11px] font-semibold tracking-[0.2em] text-[var(--accent-terracotta)] uppercase">
+                {copy.rateRules.eyebrow}
+              </div>
+              <h3 className="font-display mt-1.5 text-2xl font-semibold text-[var(--ink-primary)] sm:text-3xl">
+                {copy.rateRules.title}
+              </h3>
+              <p className="mt-2 text-xs leading-relaxed text-[var(--ink-secondary)] sm:text-sm">
+                {copy.rateRules.subtitle}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                data-testid="rate-rule-guardrail-badge"
+                className="font-mono-num inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold"
+                style={{
+                  borderColor:
+                    rateRuleEval.floorGuardrailApplied || rateRuleEval.capGuardrailApplied
+                      ? 'var(--accent-terracotta)'
+                      : 'var(--accent-sage)',
+                  backgroundColor:
+                    rateRuleEval.floorGuardrailApplied || rateRuleEval.capGuardrailApplied
+                      ? 'color-mix(in srgb, var(--accent-terracotta) 12%, var(--bg-surface))'
+                      : 'var(--accent-sage-soft)',
+                  color:
+                    rateRuleEval.floorGuardrailApplied || rateRuleEval.capGuardrailApplied
+                      ? 'var(--accent-terracotta)'
+                      : 'var(--accent-sage)',
+                }}
+              >
+                <ShieldCheckIcon className="h-3.5 w-3.5" />
+                {rateRuleEval.floorGuardrailApplied
+                  ? copy.rateRules.floorGuardrailBadge
+                  : rateRuleEval.capGuardrailApplied
+                    ? copy.rateRules.capGuardrailBadge
+                    : copy.rateRules.guardrailClearBadge}
+              </span>
+              <span
+                className="font-mono-num rounded-full border px-2.5 py-1 text-[10px] font-semibold text-[var(--ink-muted)]"
+                style={{ borderColor: 'var(--border-strong)' }}
+              >
+                {copy.rateRules.apiParityBadge}
+              </span>
+            </div>
+          </div>
+
+          {/* 4 Interactive Revenue Management Rule Toggle Cards */}
+          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {[
+              {
+                id: 'early-bird',
+                testId: 'rate-rule-early-bird',
+                active: earlyBird30D,
+                onToggle: () => setEarlyBird30D((v) => !v),
+                badge: '-15%',
+                accent: 'var(--accent-sage)',
+                rule: rateRuleEval.appliedRules[0],
+              },
+              {
+                id: 'long-stay',
+                testId: 'rate-rule-long-stay',
+                active: longStay5N,
+                onToggle: () => {
+                  setLongStay5N((v) => {
+                    const next = !v;
+                    if (next && ruleStayNights < 5) setRuleStayNights(5);
+                    return next;
+                  });
+                },
+                badge: '-12%',
+                accent: 'var(--accent-sage)',
+                rule: rateRuleEval.appliedRules[1],
+              },
+              {
+                id: 'tet-peak',
+                testId: 'rate-rule-tet-peak',
+                active: tetFestivePeak,
+                onToggle: () => setTetFestivePeak((v) => !v),
+                badge: '+45%',
+                accent: 'var(--accent-terracotta)',
+                rule: rateRuleEval.appliedRules[2],
+              },
+              {
+                id: 'vip-perks',
+                testId: 'rate-rule-vip-perks',
+                active: directWebVipPerks,
+                onToggle: () => setDirectWebVipPerks((v) => !v),
+                badge: 'VIP vs 18%',
+                accent: 'var(--accent-brass)',
+                rule: rateRuleEval.appliedRules[3],
+              },
+            ].map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="switch"
+                aria-checked={item.active}
+                data-testid={item.testId}
+                onClick={item.onToggle}
+                className="flex cursor-pointer flex-col justify-between rounded-xl border p-4 text-left transition-all"
+                style={{
+                  borderColor: item.active ? item.accent : 'var(--border-hairline)',
+                  backgroundColor: item.active
+                    ? 'color-mix(in srgb, var(--bg-elevated) 85%, transparent)'
+                    : 'var(--bg-canvas)',
+                  boxShadow: item.active ? '0 8px 20px -16px rgba(28,25,23,0.45)' : undefined,
+                }}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span
+                    className="font-mono-num rounded-full px-2.5 py-0.5 text-[11px] font-bold text-[#faf7f2]"
+                    style={{ backgroundColor: item.active ? item.accent : 'var(--ink-muted)' }}
+                  >
+                    {item.badge}
+                  </span>
+                  <span
+                    className="inline-flex h-5 w-5 items-center justify-center rounded-full border transition-colors"
+                    style={{
+                      borderColor: item.active ? item.accent : 'var(--border-strong)',
+                      backgroundColor: item.active ? item.accent : 'transparent',
+                      color: '#faf7f2',
+                    }}
+                  >
+                    {item.active && <CheckIcon className="h-3 w-3" />}
+                  </span>
+                </div>
+                <div className="mt-3">
+                  <div className="text-xs font-bold text-[var(--ink-primary)]">
+                    {locale === 'vi' ? item.rule.labelVi : item.rule.labelEn}
+                  </div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-[var(--ink-secondary)]">
+                    {locale === 'vi' ? item.rule.summaryVi : item.rule.summaryEn}
+                  </p>
+                </div>
+              </button>
+            ))}
+          </div>
+
+          {/* Stay Length / OTA Baseline / Weekend Compression Controls */}
+          <div
+            className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border px-4 py-3"
+            style={{
+              borderColor: 'var(--border-hairline)',
+              backgroundColor: 'var(--bg-elevated)',
+            }}
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-semibold tracking-wider text-[var(--ink-muted)] uppercase">
+                {copy.rateRules.stayNightsLabel}:
+              </span>
+              {[2, 3, 5, 7].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  data-testid={`rate-rule-nights-${n}`}
+                  onClick={() => setRuleStayNights(n)}
+                  className="font-mono-num cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors"
+                  style={{
+                    borderColor:
+                      ruleStayNights === n ? 'var(--accent-terracotta)' : 'var(--border-strong)',
+                    backgroundColor:
+                      ruleStayNights === n ? 'var(--accent-terracotta)' : 'var(--bg-surface)',
+                    color: ruleStayNights === n ? '#faf7f2' : 'var(--ink-primary)',
+                  }}
+                >
+                  {n}N
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-semibold tracking-wider text-[var(--ink-muted)] uppercase">
+                {copy.rateRules.baselineOccLabel}:
+              </span>
+              {[68, 78, 88].map((occ) => (
+                <button
+                  key={occ}
+                  type="button"
+                  data-testid={`rate-rule-occ-${occ}`}
+                  onClick={() => setBaselineOtaOcc(occ)}
+                  className="font-mono-num cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors"
+                  style={{
+                    borderColor:
+                      baselineOtaOcc === occ ? 'var(--accent-sage)' : 'var(--border-strong)',
+                    backgroundColor:
+                      baselineOtaOcc === occ ? 'var(--accent-sage)' : 'var(--bg-surface)',
+                    color: baselineOtaOcc === occ ? '#faf7f2' : 'var(--ink-primary)',
+                  }}
+                >
+                  {occ}%
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-semibold tracking-wider text-[var(--ink-muted)] uppercase">
+                {copy.rateRules.weekendSurgeLabel}:
+              </span>
+              {[0, 12].map((w) => (
+                <button
+                  key={w}
+                  type="button"
+                  data-testid={`rate-rule-weekend-${w}`}
+                  onClick={() => setWeekendCompression(w)}
+                  className="font-mono-num cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors"
+                  style={{
+                    borderColor:
+                      weekendCompression === w ? 'var(--accent-terracotta)' : 'var(--border-strong)',
+                    backgroundColor:
+                      weekendCompression === w ? 'var(--accent-terracotta)' : 'var(--bg-surface)',
+                    color: weekendCompression === w ? '#faf7f2' : 'var(--ink-primary)',
+                  }}
+                >
+                  +{w}%
+                </button>
+              ))}
+            </div>
+
+            <div className="font-mono-num text-[11px] text-[var(--ink-secondary)]">
+              <span>
+                {locale === 'vi' ? 'Tổng điều chỉnh' : 'Stacked Δ'}:{' '}
+                <strong className="text-[var(--ink-primary)]">
+                  {rateRuleEval.effectiveAdjustmentPercent >= 0 ? '+' : ''}
+                  {rateRuleEval.effectiveAdjustmentPercent}%
+                </strong>
+                {rateRuleEval.rawStackedAdjustmentPercent !==
+                  rateRuleEval.effectiveAdjustmentPercent && (
+                  <span className="ml-1 text-[var(--accent-terracotta)]">
+                    (raw {rateRuleEval.rawStackedAdjustmentPercent >= 0 ? '+' : ''}
+                    {rateRuleEval.rawStackedAdjustmentPercent}%)
+                  </span>
+                )}
+              </span>
+            </div>
+          </div>
+
+          {/* 4 Executive Financial Outputs: Net ADR, OTA Net ADR, Margin Recovery (VND/USD), Breakeven Occupancy */}
+          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="surface-elevated rounded-xl p-4">
+              <div className="text-[10px] font-semibold tracking-[0.14em] text-[var(--accent-sage)] uppercase">
+                {copy.rateRules.netDirectAdrLabel}
+              </div>
+              <div
+                data-testid="rate-rule-net-adr"
+                className="font-mono-num mt-2 text-lg font-bold text-[var(--ink-primary)]"
+              >
+                {formatMoney(rateRuleEval.netEffectiveDirectAdrVnd, currency, locale)}
+              </div>
+              <div className="font-mono-num mt-1 text-[11px] text-[var(--ink-secondary)]">
+                {currency === 'VND'
+                  ? `≈ $${Math.round(rateRuleEval.netEffectiveDirectAdrUsd).toLocaleString('en-US')} USD`
+                  : `${new Intl.NumberFormat('vi-VN').format(rateRuleEval.netEffectiveDirectAdrVnd)} ₫`}{' '}
+                {copy.rateRules.perNightUnit}
+              </div>
+              <div className="mt-1.5 text-[10px] text-[var(--ink-muted)]">
+                {directWebVipPerks ? copy.rateRules.perksCostNote : copy.rateRules.noPerksNote}
+              </div>
+            </div>
+
+            <div className="surface-elevated rounded-xl p-4">
+              <div className="text-[10px] font-semibold tracking-[0.14em] text-[var(--ink-muted)] uppercase">
+                {copy.rateRules.otaNetAdrLabel}
+              </div>
+              <div
+                data-testid="rate-rule-ota-adr"
+                className="font-mono-num mt-2 text-lg font-bold text-[var(--ink-secondary)]"
+              >
+                {formatMoney(rateRuleEval.otaNetAdrVnd, currency, locale)}
+              </div>
+              <div className="font-mono-num mt-1 text-[11px] text-[var(--ink-muted)]">
+                {locale === 'vi' ? 'Hoa hồng OTA' : '18% OTA Fee'}: -
+                {formatMoney(rateRuleEval.otaCommissionPerNightVnd, currency, locale)}
+              </div>
+              <div className="font-mono-num mt-1.5 text-[10px] text-[var(--ink-muted)]">
+                {locale === 'vi' ? 'Giá niêm yết' : 'Rack ADR'}:{' '}
+                {formatMoney(rateRuleEval.grossAdjustedAdrVnd, currency, locale)}
+              </div>
+            </div>
+
+            <div
+              className="rounded-xl border p-4"
+              style={{
+                borderColor: 'var(--accent-terracotta)',
+                backgroundColor: 'color-mix(in srgb, var(--accent-terracotta) 8%, var(--bg-surface))',
+              }}
+            >
+              <div className="text-[10px] font-semibold tracking-[0.14em] text-[var(--accent-terracotta)] uppercase">
+                {copy.rateRules.marginRecoveryLabel}
+              </div>
+              <div
+                data-testid="rate-rule-margin-recovery"
+                className="font-mono-num mt-2 text-lg font-bold text-[var(--accent-terracotta)]"
+              >
+                {rateRuleEval.directMarginRecoveryPerNightVnd >= 0 ? '+' : ''}
+                {formatMoney(rateRuleEval.directMarginRecoveryPerNightVnd, currency, locale)}
+              </div>
+              <div className="font-mono-num mt-1 text-[11px] font-semibold text-[var(--ink-primary)]">
+                {rateRuleEval.directMarginRecoveryPerNightUsd >= 0 ? '+' : ''}$
+                {Math.round(rateRuleEval.directMarginRecoveryPerNightUsd).toLocaleString('en-US')} USD{' '}
+                {copy.rateRules.perNightUnit}
+              </div>
+              <div className="font-mono-num mt-1.5 text-[10px] text-[var(--ink-secondary)]">
+                {copy.rateRules.stayTotalPrefix} ({rateRuleEval.nights}N):{' '}
+                {rateRuleEval.stayDirectMarginRecoveryVnd >= 0 ? '+' : ''}
+                {formatMoney(rateRuleEval.stayDirectMarginRecoveryVnd, currency, locale)}
+              </div>
+            </div>
+
+            <div className="surface-elevated rounded-xl p-4">
+              <div className="text-[10px] font-semibold tracking-[0.14em] text-[var(--accent-sage)] uppercase">
+                {copy.rateRules.breakevenOccLabel}
+              </div>
+              <div className="mt-2 flex items-baseline gap-2">
+                <span
+                  data-testid="rate-rule-breakeven-occ"
+                  className="font-mono-num text-lg font-bold text-[var(--ink-primary)]"
+                >
+                  {rateRuleEval.breakevenOccupancyVsOtaPercent.toFixed(1)}%
+                </span>
+                <span className="font-mono-num text-xs font-semibold text-[var(--accent-sage)]">
+                  vs {rateRuleEval.baselineOtaOccupancyPercent.toFixed(0)}% OTA
+                </span>
+              </div>
+              {/* Visual Breakeven Bar */}
+              <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-surface)]">
+                <div
+                  className="h-full rounded-full transition-all duration-300"
+                  style={{
+                    width: `${Math.min(100, rateRuleEval.breakevenOccupancyVsOtaPercent)}%`,
+                    backgroundColor: 'var(--accent-sage)',
+                  }}
+                />
+              </div>
+              <div className="font-mono-num mt-1.5 text-[10px] font-medium text-[var(--ink-secondary)]">
+                {copy.rateRules.cushionLabel}:{' '}
+                <strong className="text-[var(--accent-sage)]">
+                  {rateRuleEval.occupancyCushionPoints >= 0 ? '-' : '+'}
+                  {Math.abs(rateRuleEval.occupancyCushionPoints).toFixed(1)} pts
+                </strong>
               </div>
             </div>
           </div>

@@ -1,13 +1,13 @@
-# Aurelia Phu Quoc Resort & Villas v3.0 — Full-Stack `.NET 10` Hospitality PMS & Dynamic RevPAR Yield Monorepo
+# Aurelia Phu Quoc Resort & Villas v4.0 — Interactive Beachfront Estate Masterplan, Dynamic Seasonal Rate Rules & `.NET 10` Hospitality PMS
 
 [![Live Demo](https://img.shields.io/badge/Live_Platform-GitHub_Pages-2c5e4f?style=flat-square)](https://tvt987.github.io/aurelia-resort/)
-[![Frontend Tests](https://img.shields.io/badge/Vitest-70_Passing-2c5e4f?style=flat-square)](#verification--benchmark-matrix)
-[![Backend Tests](https://img.shields.io/badge/.NET_10_xUnit-25_Passing-b4532a?style=flat-square)](#verification--benchmark-matrix)
+[![Frontend Tests](https://img.shields.io/badge/Vitest-96_Passing-2c5e4f?style=flat-square)](#verification--benchmark-matrix)
+[![Backend Tests](https://img.shields.io/badge/.NET_10_xUnit-38_Passing-b4532a?style=flat-square)](#verification--benchmark-matrix)
 [![OpenAPI](https://img.shields.io/badge/OpenAPI-3.1.0-1e4b52?style=flat-square)](docs/openapi.yaml)
 
-**Aurelia Phu Quoc Resort & Villas v3.0** is an end-to-end luxury hospitality Property Management System (PMS), direct booking engine, and General Manager Dynamic RevPAR Yield Studio engineered as a production **React 19 + TypeScript + Vite 6** & **Clean Architecture `.NET 10` Minimal API** monorepo.
+**Aurelia Phu Quoc Resort & Villas v4.0** is an end-to-end luxury hospitality Property Management System (PMS), interactive Bai Kem architectural beachfront masterplan, stacked seasonal rate-rule optimizer, and General Manager Dynamic RevPAR Yield Studio engineered as a production **React 19 + TypeScript + Vite 6** & **Clean Architecture `.NET 10` Minimal API** monorepo.
 
-Engineered to eliminate **18% OTA commissions** (Agoda / Booking.com), guarantee **zero double-bookings** under concurrent reservation races via half-open interval locks + `Idempotency-Key` replay, and deliver a sunlit 5-star Bai Kem Phu Quoc editorial experience.
+Engineered to eliminate **18% OTA commissions** (Agoda / Booking.com), guarantee **zero double-bookings** under concurrent reservation races via half-open interval locks + `Idempotency-Key` replay, and deliver a sunlit Phu Quoc warm limestone & linen (`#FAF7F2`) 5-star editorial experience.
 
 ---
 
@@ -15,10 +15,10 @@ Engineered to eliminate **18% OTA commissions** (Agoda / Booking.com), guarantee
 
 ```mermaid
 flowchart LR
-    Guest["Guest / Resort GM Browser<br/>React 19 + TS + Tailwind v4<br/>Code-Split SPA + IndexedDB Vault"]
+    Guest["Guest / Resort GM Browser<br/>React 19 + TS + Tailwind v4<br/>Lazy Estate SVG + Rate Rules + IndexedDB Vault"]
     Nginx["Nginx 1.27 Gateway<br/>Strict CSP · Gzip · Static Assets<br/>Reverse Proxy /api/*"]
-    Api[".NET 10 Minimal API<br/>Aurelia.Api<br/>ProblemDetails · CORS · Security Headers"]
-    Domain["Aurelia.Domain<br/>DynamicPricingEngine<br/>RevParYieldAnalyzer<br/>VillaReservationConflictGuard"]
+    Api[".NET 10 Minimal API<br/>Aurelia.Api v4.0<br/>ProblemDetails · CORS · Security Headers"]
+    Domain["Aurelia.Domain<br/>EstateMasterplanService<br/>RateRulesOptimizerEngine<br/>DynamicPricingEngine · RevParYieldAnalyzer<br/>VillaReservationConflictGuard"]
     Pg[("PostgreSQL 16<br/>GiST Exclusion Lock<br/>daterange '[)'")]
     Redis[("Redis 7<br/>Availability & Yield<br/>Read-Through Cache")]
 
@@ -31,34 +31,42 @@ flowchart LR
 
 ---
 
-## Key Capabilities Shipped in v3.0
+## Key Capabilities Shipped in v4.0
 
-### 1. Frontend Craft (Sunlit Phu Quoc 5-Star Editorial SPA)
-- **Interactive Revenue Management (RevPAR / ADR) Yield Studio** (`src/engines/yieldRevenueEngine.ts` + lazy `YieldRevenueStudio.tsx`):
-  - Real-time GM levers for **Peak Weekend Surge (`+0%` to `+45%`)**, **Direct Booking Discount (`0%` to `15%`)**, and **Minimum Length of Stay (`1–5 nights`)** across the 28-villa estate or individual villa tiers.
-  - Pure declarative SVG 30-day occupancy & **Direct Net RevPAR vs 18%-Commission OTA Net RevPAR** comparison curve with daily inspector and monthly/annualized profit recovery metrics (VND & USD).
-- **Private Villa Itinerary Timeline Builder Synced to Booking Quote & A4 Dossier** (`src/engines/itineraryEngine.ts`, `ConciergeItinerarySection.tsx`, `PrintFolioSheet.tsx`):
-  - One-click bespoke experience toggles (*Sunrise Catamaran*, *Private Beach Chef*, *Holistic Spa Ritual*, *VIP Airport Transfer*) linked directly to `BookingQuote` totals (`selectedAddOnIds`) and embedded into the printable A4 Confirmation Dossier.
-  - Drag-and-drop & keyboard/mobile day reassignment (`D−` / `D+`) persisted in local Guest Vault + UTF-8 BOM Markdown export.
-- **Lazy Code-Splitting & Guest Vault Drawer**:
-  - `React.lazy` chunks for `YieldRevenueStudio`, `MiceWeddingPlanner`, `ReservationCheckoutModal`, and `ConciergeVaultDrawer`, plus Vite `manualChunks` (`react`, `engines`, `qrcode`).
-- **30-Day Dynamic Yield Availability Heatmap, Interactive Estate Masterplan, CAD Villa Blueprints, Multi-Villa MICE Retreat Planner & Live EMVCo MBBank VietQR**.
-- **Security Hardening**: Strict `Content-Security-Policy` + `Referrer-Policy`, zero `dangerouslySetInnerHTML`/`innerHTML`/`eval`, zero UI emojis, zero custom mouse cursors.
+### 1. Interactive Beachfront Estate Masterplan SVG & Golden-Hour Sun Scrubber
+- **Bai Kem / Phu Quoc Peninsula Architectural Site-Plan** (`src/engines/estateMasterplanEngine.ts` + lazy `EstateMasterplanMap.tsx`):
+  - Multi-layered declarative SVG depicting **Turquoise Shoreline**, bathymetric reef contours, **Coral Reef Jetty** with moored 52ft catamaran, **Infinity Cliffside & Beachfront Villas (`V-01..V-06`)**, **Lagoon Pavilions**, **Holistic Spa Sanctuary**, and **Private Beach Dining Deck**.
+  - Clicking any villa pin (`V-01..V-06`) illuminates its architectural footprint & sightline and displays exact **oceanfront elevation (`+4m..+32m ASL`)**, **private infinity pool area (`32..121 m²`)**, **unobstructed sunset azimuth (`258° WSW`)**, **distance to beach (`10..85 m`)**, live occupancy status (**Available / Reserved / VIP Hold** synced with active reservations), and 1-click **"Select Villa for Booking & Quote"**.
+  - **Golden-Hour Sun-Angle Time Scrubber (`06:00 Sunrise` -> `12:00 Coral Noon` -> `17:45 Phu Quoc Sunset` -> `20:30 Starlight`)** dynamically rotates estate architectural shadow vectors (`dx`/`dy`), celestial orb trajectory, turquoise water sheen reflections, starfield, and twilight villa lanterns.
 
-### 2. Clean Architecture `.NET 10` Hospitality PMS Backend (`backend/`)
+### 2. Dynamic Hospitality Rate-Rule & Channel Mix Optimizer
+- **Stacked Revenue Management Engine** (`src/engines/rateRulesEngine.ts` integrated into lazy `YieldRevenueStudio.tsx`):
+  - Interactive switches for 4 real hotel yield rules: **Early-Bird 30D+ (`-15%`)**, **Long-Stay 5N+ (`-12%`)**, **Tet / Festive Peak (`+45%`)**, and **Direct Web VIP Perks (Free PQC Maybach Transfer + Daily Artisanal Breakfast vs 18% OTA Commission)**.
+  - Enforces strict **`-25%` Luxury ADR Floor** and **`+45%` Peak Ceiling** guardrails with real-time guardrail status telemetry.
+  - Quantifies exact **Net Effective Direct ADR**, **Direct Margin Recovery (VND & USD per night & full stay)**, and **Breakeven Occupancy vs Booking.com / Agoda 18% Commission** with occupancy cushion visualization.
+
+### 3. Clean Architecture `.NET 10` Hospitality PMS Backend (`backend/`)
 - **`backend/src/Aurelia.Domain/`**:
+  - `EstateMasterplanService`: Architectural coordinates, oceanfront elevation, infinity pool m², `258° WSW` sunset azimuth, and live availability synced against `VillaReservationConflictGuard`.
+  - `RateRulesOptimizerEngine`: Server-side parity for stacked revenue rules, strict `-25% / +45%` ADR floor/cap guardrails, VIP perk amortization, and 18% OTA breakeven math.
   - `DynamicPricingEngine`: Phu Quoc seasonal calendar (Peak Festive `1.28×`, High Dry `1.00×`, Green Tropical `0.90×`), Fri/Sat `+12%`, promo cap validation (`AURELIA15`, `HONEYMOON`, `EARLYBIRD10`), Vietnam 5% Service Charge + 10% compounded VAT, 30% VietQR deposit.
   - `VillaReservationConflictGuard`: Thread-safe half-open interval overlap guard (`startA < endB && startB < endA`) permitting back-to-back check-out/check-in (`[Jan 1..3]` + `[Jan 3..5]`), rejecting overlapping stays with **`409 Conflict`**, and enforcing SHA-256 fingerprinted **`Idempotency-Key`** safe replay (`200 OK` + `Idempotency-Replayed: true`).
   - `RevParYieldAnalyzer`: Server-side parity for 30-day Direct-vs-OTA 18% RevPAR forecasting.
 - **`backend/src/Aurelia.Api/`**:
   - `GET /health`
+  - `GET /api/v1/estate/masterplan?date=YYYY-MM-DD`
   - `GET /api/v1/villas`
   - `POST /api/v1/pricing/quote`
+  - `POST /api/v1/pricing/rate-rules`
   - `POST /api/v1/reservations` (requires `Idempotency-Key` header)
   - `GET /api/v1/reservations/{bookingCode}`
   - `POST /api/v1/yield/revpar-forecast`
 
-### 3. Architecture Decision Records & OpenAPI 3.1 Contract
+### 4. Preserved Flagship Capabilities & Security Standards
+- **30-Day RevPAR Yield Studio, Private Villa Itinerary Builder synced to Booking Quote & Printable A4 Dossier, 30-Day Dynamic Yield Availability Heatmap, CAD Villa Blueprints, Multi-Villa MICE Retreat Planner & Live EMVCo MBBank VietQR**.
+- **Security Hardening**: Strict `Content-Security-Policy` + `Referrer-Policy`, zero `dangerouslySetInnerHTML`/`innerHTML`/`eval`, zero UI emojis, zero custom mouse cursors.
+
+### 5. Architecture Decision Records & OpenAPI 3.1 Contract
 - [OpenAPI 3.1 Specification (`docs/openapi.yaml`)](docs/openapi.yaml)
 - [ADR-001: Interval-Overlap Villa Reservation Conflict Guard & Idempotency-Key Replay](docs/ADR-001-Interval-Overlap-Villa-Reservation-Lock.md)
 - [ADR-002: Direct-Booking Dynamic RevPAR Yield Engine & Cross-Stack Parity](docs/ADR-002-Direct-Booking-RevPAR-Yield-Engine.md)
@@ -81,14 +89,14 @@ docker compose up --build -d
 #### Frontend (Node.js 22+)
 ```bash
 npm ci
-npm test          # 70 Vitest unit tests
-npm run build     # Production code-split build
+npm test          # 96 Vitest unit tests
+npm run build     # Production code-split build (entry JS < 150 kB)
 npm run preview   # Local preview at http://localhost:4332
 ```
 
 #### Backend (`.NET 10 SDK`)
 ```bash
-dotnet test backend/Aurelia.sln --verbosity normal   # 25 xUnit + WebApplicationFactory tests
+dotnet test backend/Aurelia.sln --verbosity normal   # 38 xUnit + WebApplicationFactory tests
 dotnet run --project backend/src/Aurelia.Api/Aurelia.Api.csproj
 ```
 
@@ -98,12 +106,20 @@ dotnet run --project backend/src/Aurelia.Api/Aurelia.Api.csproj
 # 1. Health check
 curl -s http://localhost:8081/health
 
-# 2. Calculate dynamic RevPAR Direct-vs-OTA 18% forecast
+# 2. Fetch Bai Kem Beachfront Estate Masterplan & live availability
+curl -s "http://localhost:8081/api/v1/estate/masterplan?date=2027-04-11"
+
+# 3. Evaluate stacked hospitality rate rules with ADR guardrails & 18% OTA breakeven
+curl -s -X POST http://localhost:8081/api/v1/pricing/rate-rules \
+  -H "Content-Type: application/json" \
+  -d '{"villaId":"oceanfront-pool","nights":5,"earlyBird30D":true,"longStay5N":true,"tetFestivePeak":false,"directWebVipPerks":true}'
+
+# 4. Calculate dynamic RevPAR Direct-vs-OTA 18% forecast
 curl -s -X POST http://localhost:8081/api/v1/yield/revpar-forecast \
   -H "Content-Type: application/json" \
   -d '{"villaId":"all","horizonDays":30,"peakWeekendSurgePercent":22,"directBookingDiscountPercent":8,"minStayNights":2}'
 
-# 3. Create idempotent, overlap-guarded villa reservation
+# 5. Create idempotent, overlap-guarded villa reservation
 curl -i -X POST http://localhost:8081/api/v1/reservations \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: aur-stay-2027-01-10-001" \
@@ -116,10 +132,10 @@ curl -i -X POST http://localhost:8081/api/v1/reservations \
 
 | Verification Gate | Result | Scope & Metrics |
 |---|---|---|
-| **Gate 1 — Frontend Vitest** | **70 / 70 PASS** | `booking` (26), `yieldRevenueEngine` (22), `availabilityEngine` (9), `retreatPlannerEngine` (7), `itineraryEngine` (6) |
-| **Gate 2 — Vite Production Split** | **0 errors** | Lazy chunks: `ConciergeVaultDrawer` (7.94 kB), `ReservationCheckoutModal` (9.41 kB), `YieldRevenueStudio` (17.10 kB), `MiceWeddingPlanner` (17.99 kB); vendor/engine chunks: `qrcode` (25.39 kB), `engines` (57.22 kB), `react` (223.19 kB) |
-| **Gate 3 — `.NET 10` xUnit** | **25 / 25 PASS** | `TreatWarningsAsErrors=true`, `WebApplicationFactory<Program>`, back-to-back check-out/check-in, 5 overlap topologies, **10-way concurrent race (`1× 201` + `9× 409`)**, 10-way idempotent retry storm, seasonal & RevPAR math |
-| **Gate 4 — Playwright E2E** | **100% PASS** | Desktop `1440×900` & Mobile `390×844`: `0` console errors, `0` page errors, `0` failed requests, `0px` horizontal overflow, live RevPAR sliders + Itinerary quote sync + Vault Drawer verified |
+| **Gate 1 — Frontend Vitest** | **96 / 96 PASS** | `booking` (26), `yieldRevenueEngine` (22), `rateRulesEngine` (14), `estateMasterplanEngine` (12), `availabilityEngine` (9), `retreatPlannerEngine` (7), `itineraryEngine` (6) |
+| **Gate 2 — Vite Production Split** | **0 errors (< 150 kB entry)** | Entry `index` (`124.79 kB` / `26.80 kB` gzip); lazy chunks: `ConciergeVaultDrawer` (`7.97 kB`), `ReservationCheckoutModal` (`9.45 kB`), `MiceWeddingPlanner` (`18.03 kB`), `EstateMasterplanMap` (`27.23 kB`), `YieldRevenueStudio` (`27.86 kB`); manual chunks: `qrcode` (`25.39 kB`), `i18n` (`32.86 kB`), `engines` (`63.70 kB`), `react` (`223.19 kB`) |
+| **Gate 3 — `.NET 10` xUnit** | **38 / 38 PASS (0 warnings)** | `TreatWarningsAsErrors=true`, `WebApplicationFactory<Program>`, live estate masterplan + reservation occupancy sync, stacked rate rules (`-25%` floor & `+45%` cap guardrails, 18% OTA breakeven), back-to-back check-out/check-in, 5 overlap topologies, **10-way concurrent race (`1× 201` + `9× 409`)**, 10-way idempotent retry storm |
+| **Gate 4 — Playwright E2E** | **100% PASS** | Desktop `1440×900` & Mobile `390×844`: `0` console errors, `0` page errors, `0` failed requests, `0px` horizontal overflow, `#FAF7F2` sunlit linen surface intact, live Estate Masterplan villa inspection & booking sync, Golden-Hour shadow shift (`+24` sunset ↔ `-24` sunrise), Rate Rules & Floor Guardrail live math, RevPAR Studio, Itinerary sync, Vault & VietQR verified |
 
 ---
 

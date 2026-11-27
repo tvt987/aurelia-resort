@@ -4,7 +4,6 @@ import { ExperiencesSection } from './components/ExperiencesSection';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
-import { MasterplanSection } from './components/MasterplanSection';
 import { PrintFolioSheet } from './components/PrintFolioSheet';
 import { PrintRetreatProposalSheet } from './components/PrintRetreatProposalSheet';
 import { ReservationsSection } from './components/ReservationsSection';
@@ -61,6 +60,7 @@ import {
   updateReservationStatus,
 } from './engines/storage';
 
+const EstateMasterplanMap = lazy(() => import('./components/EstateMasterplanMap'));
 const YieldRevenueStudio = lazy(() => import('./components/YieldRevenueStudio'));
 const MiceWeddingPlanner = lazy(() => import('./components/MiceWeddingPlanner'));
 const ReservationCheckoutModal = lazy(() => import('./components/ReservationCheckoutModal'));
@@ -504,16 +504,31 @@ export default function App() {
           onJumpToReserve={scrollToReserve}
         />
 
-        <MasterplanSection
-          locale={locale}
-          currency={currency}
-          ambiance={ambiance}
-          selectedVillaId={selectedVillaId}
-          selectedAddOnIds={selectedAddOnIds}
-          onSelectVillaForBooking={(id) => handleSelectVilla(id, true)}
-          onToggleAddOn={handleToggleAddOn}
-          onInspectBlueprint={(villa) => setBlueprintModalVilla(villa)}
-        />
+        {/* Lazy-loaded Interactive Beachfront Estate Masterplan SVG & Golden-Hour Sun Scrubber */}
+        <Suspense
+          fallback={
+            <SectionSkeleton
+              label={
+                locale === 'vi'
+                  ? 'Đang tải Bản Đồ Tương Tác Toàn Khu Bãi Kem...'
+                  : 'Loading Interactive Bai Kem Estate Masterplan...'
+              }
+            />
+          }
+        >
+          <EstateMasterplanMap
+            locale={locale}
+            currency={currency}
+            ambiance={ambiance}
+            selectedVillaId={selectedVillaId}
+            selectedAddOnIds={selectedAddOnIds}
+            reservations={reservations}
+            referenceDateIso={checkIn}
+            onSelectVillaForBooking={(id) => handleSelectVilla(id, true)}
+            onToggleAddOn={handleToggleAddOn}
+            onInspectBlueprint={(villa) => setBlueprintModalVilla(villa)}
+          />
+        </Suspense>
 
         <VillasSection
           locale={locale}

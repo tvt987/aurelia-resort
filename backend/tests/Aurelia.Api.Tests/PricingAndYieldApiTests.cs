@@ -27,7 +27,7 @@ public sealed class PricingAndYieldApiTests : IClassFixture<WebApplicationFactor
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var json = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
         Assert.Equal("healthy", json.GetProperty("status").GetString());
-        Assert.Equal("3.0.0", json.GetProperty("version").GetString());
+        Assert.Equal("4.0.0", json.GetProperty("version").GetString());
         Assert.Equal(6, json.GetProperty("villaCategories").GetInt32());
         Assert.Equal(28, json.GetProperty("totalEstateVillas").GetInt32());
     }

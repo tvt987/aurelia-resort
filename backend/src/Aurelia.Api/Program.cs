@@ -31,6 +31,8 @@ builder.Services.AddCors(options =>
 builder.Services.AddSingleton<DynamicPricingEngine>();
 builder.Services.AddSingleton<RevParYieldAnalyzer>();
 builder.Services.AddSingleton<VillaReservationConflictGuard>();
+builder.Services.AddSingleton<EstateMasterplanService>();
+builder.Services.AddSingleton<RateRulesOptimizerEngine>();
 
 var app = builder.Build();
 
@@ -51,7 +53,7 @@ app.MapGet("/health", (VillaReservationConflictGuard guard) => Results.Ok(new
 {
     status = "healthy",
     service = "aurelia-phu-quoc-pms-api",
-    version = "3.0.0",
+    version = "4.0.0",
     runtime = Environment.Version.ToString(),
     villaCategories = VillaCatalog.Villas.Count,
     totalEstateVillas = VillaCatalog.Villas.Sum(v => v.EstateInventoryUnits),
@@ -192,6 +194,48 @@ app.MapPost("/api/v1/yield/revpar-forecast", (YieldForecastRequest request, RevP
 
     var result = analyzer.Forecast(request);
     return Results.Ok(result);
+});
+
+// GET /api/v1/estate/masterplan?date=YYYY-MM-DD
+app.MapGet("/api/v1/estate/masterplan", (string? date, EstateMasterplanService masterplanService) =>
+{
+    DateOnly? parsedDate = null;
+    if (!string.IsNullOrWhiteSpace(date))
+    {
+        if (!DateOnly.TryParseExact(date.Trim(), "yyyy-MM-dd", out var validDate))
+        {
+            return Results.Problem(
+                title: "Invalid reference date query parameter",
+                detail: $"Query parameter 'date' must follow ISO format YYYY-MM-DD (received '{date}').",
+                statusCode: StatusCodes.Status400BadRequest,
+                extensions: new Dictionary<string, object?>
+                {
+                    ["errorCode"] = "INVALID_REFERENCE_DATE"
+                });
+        }
+        parsedDate = validDate;
+    }
+
+    return Results.Ok(masterplanService.GetMasterplan(parsedDate));
+});
+
+// POST /api/v1/pricing/rate-rules
+app.MapPost("/api/v1/pricing/rate-rules", (RateRulesEvaluationRequest request, RateRulesOptimizerEngine engine) =>
+{
+    var validationError = RateRulesOptimizerEngine.ValidateRequest(request);
+    if (validationError is not null)
+    {
+        return Results.Problem(
+            title: "Invalid rate rules optimization request",
+            detail: validationError,
+            statusCode: StatusCodes.Status400BadRequest,
+            extensions: new Dictionary<string, object?>
+            {
+                ["errorCode"] = "INVALID_RATE_RULES_REQUEST"
+            });
+    }
+
+    return Results.Ok(engine.Evaluate(request));
 });
 
 app.Run();
