@@ -1,0 +1,187 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --bg-canvas: #faf7f2;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f2ece1;
+  --bg-subtle: #eae2d3;
+  --ink-primary: #1c1917;
+  --ink-secondary: #564f47;
+  --ink-muted: #7b7267;
+  --border-hairline: #e2d8c7;
+  --border-strong: #c8bba6;
+  --accent-terracotta: #b4532a;
+  --accent-terracotta-hover: #96401d;
+  --accent-sage: #2c5e4f;
+  --accent-sage-soft: #e6f0ec;
+  --accent-brass: #b58d52;
+  --map-water-deep: #1e4b52;
+  --map-water-mid: #2a676e;
+  --map-water-shallow: #4d9092;
+  --map-sand: #efe5d1;
+  --map-land: #e3dbc9;
+  --map-ridge: #d4cab4;
+  --map-grove: #356756;
+  --shadow-editorial: 0 22px 50px -28px rgba(28, 25, 23, 0.24);
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg-canvas: #0e1110;
+  --bg-surface: #151a18;
+  --bg-elevated: #1c2320;
+  --bg-subtle: #242d29;
+  --ink-primary: #f4efe6;
+  --ink-secondary: #c5bdb0;
+  --ink-muted: #8f9690;
+  --border-hairline: #27312d;
+  --border-strong: #394741;
+  --accent-terracotta: #d46e42;
+  --accent-terracotta-hover: #e37e52;
+  --accent-sage: #4ea58c;
+  --accent-sage-soft: #172b25;
+  --accent-brass: #d5ae72;
+  --map-water-deep: #0b2024;
+  --map-water-mid: #123238;
+  --map-water-shallow: #1d4c52;
+  --map-sand: #3c372d;
+  --map-land: #222925;
+  --map-ridge: #2c352f;
+  --map-grove: #244b3e;
+  --shadow-editorial: 0 24px 56px -24px rgba(0, 0, 0, 0.72);
+}
+
+html {
+  scroll-behavior: smooth;
+  overflow-x: clip;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+}
+
+body {
+  margin: 0;
+  font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background-color 240ms ease, color 240ms ease;
+}
+
+.font-display {
+  font-family: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+}
+
+.font-mono-num {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.surface-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-editorial);
+}
+
+.surface-elevated {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+}
+
+.btn-terracotta {
+  background-color: var(--accent-terracotta);
+  color: #faf7f2;
+  transition: background-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+}
+
+.btn-terracotta:hover:not(:disabled) {
+  background-color: var(--accent-terracotta-hover);
+  transform: translateY(-1px);
+}
+
+.btn-terracotta:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-outline {
+  border: 1px solid var(--border-strong);
+  color: var(--ink-primary);
+  background-color: transparent;
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+
+.btn-outline:hover {
+  border-color: var(--accent-terracotta);
+  background-color: var(--bg-elevated);
+}
+
+.hairline-rule {
+  border-color: var(--border-hairline);
+}
+
+/* Pulse marker animation for Masterplan SVG */
+@keyframes aureliaPulse {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.78;
+  }
+  70% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+.pin-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: aureliaPulse 2.2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-canvas);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+/* Dedicated A4 Luxury Confirmation Print Sheet */
+.print-only-folio {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 14mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #1c1917 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-folio {
+    display: block !important;
+    background: #ffffff !important;
+    color: #1c1917 !important;
+  }
+}
