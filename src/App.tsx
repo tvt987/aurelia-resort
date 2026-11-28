@@ -1,13 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { BookingSection, type GuestDraft } from './components/BookingSection';
-import { ExperiencesSection } from './components/ExperiencesSection';
+import type { GuestDraft } from './components/BookingSection';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
-import { PrintFolioSheet } from './components/PrintFolioSheet';
-import { PrintRetreatProposalSheet } from './components/PrintRetreatProposalSheet';
-import { ReservationsSection } from './components/ReservationsSection';
-import { VillasSection } from './components/VillasSection';
 import {
   build30DayAvailability,
   findEarliestAvailableRange,
@@ -48,6 +43,12 @@ import {
   type SavedReservation,
 } from './engines/passAndExport';
 import {
+  COVE_DEFAULT_HOUR,
+  buildPhuQuocCoveVillas,
+  type CoveCameraPreset,
+  type SeaBreezeMode,
+} from './engines/phuQuocCove3dEngine';
+import {
   calculateRetreatProposal,
   generateRetreatProposalMarkdown,
   recommendVillaBlocks,
@@ -65,6 +66,26 @@ const YieldRevenueStudio = lazy(() => import('./components/YieldRevenueStudio'))
 const MiceWeddingPlanner = lazy(() => import('./components/MiceWeddingPlanner'));
 const ReservationCheckoutModal = lazy(() => import('./components/ReservationCheckoutModal'));
 const ConciergeVaultDrawer = lazy(() => import('./components/ConciergeVaultDrawer'));
+const VillasSection = lazy(() =>
+  import('./components/VillasSection').then((m) => ({ default: m.VillasSection }))
+);
+const ExperiencesSection = lazy(() =>
+  import('./components/ExperiencesSection').then((m) => ({ default: m.ExperiencesSection }))
+);
+const BookingSection = lazy(() =>
+  import('./components/BookingSection').then((m) => ({ default: m.BookingSection }))
+);
+const ReservationsSection = lazy(() =>
+  import('./components/ReservationsSection').then((m) => ({ default: m.ReservationsSection }))
+);
+const PrintFolioSheet = lazy(() =>
+  import('./components/PrintFolioSheet').then((m) => ({ default: m.PrintFolioSheet }))
+);
+const PrintRetreatProposalSheet = lazy(() =>
+  import('./components/PrintRetreatProposalSheet').then((m) => ({
+    default: m.PrintRetreatProposalSheet,
+  }))
+);
 
 const THEME_STORAGE_KEY = 'aurelia_theme_v1';
 const AMBIANCE_STORAGE_KEY = 'aurelia_ambiance_v2';
@@ -126,6 +147,10 @@ export default function App() {
 
   const todayIso = useMemo(() => getTodayIsoLocal(), []);
   const [selectedVillaId, setSelectedVillaId] = useState<string>(VILLAS[0].id);
+  const [coveHour, setCoveHour] = useState<number>(COVE_DEFAULT_HOUR);
+  const [seaBreeze, setSeaBreeze] = useState<SeaBreezeMode>('calm');
+  const [cameraPreset, setCameraPreset] = useState<CoveCameraPreset>('cove_orbit');
+  const [locked3dVillaIds, setLocked3dVillaIds] = useState<string[]>([]);
   const [checkIn, setCheckIn] = useState<string>(() => addDaysIso(todayIso, 10));
   const [checkOut, setCheckOut] = useState<string>(() => addDaysIso(todayIso, 13));
   const [adults, setAdults] = useState<number>(2);
@@ -471,6 +496,37 @@ export default function App() {
 
   const activeReservationCount = reservations.filter((r) => r.status !== 'cancelled').length;
 
+  const villas3d = useMemo(
+    () =>
+      buildPhuQuocCoveVillas({
+        reservations,
+        lockedVillaIds: locked3dVillaIds,
+        rateOverridesVnd: quote.valid
+          ? { [selectedVillaId]: quote.averageNightlyVnd }
+          : undefined,
+      }),
+    [reservations, locked3dVillaIds, quote.valid, quote.averageNightlyVnd, selectedVillaId]
+  );
+
+  const handleCoveHourChange = useCallback((nextHour: number) => {
+    setCoveHour(nextHour);
+    if (nextHour < 16.5) {
+      setAmbiance('daylight');
+    } else if (nextHour < 18.5) {
+      setAmbiance('golden_hour');
+    } else {
+      setAmbiance('starlight');
+    }
+  }, []);
+
+  const handleReserveVillaLock = useCallback(
+    (villaId: string) => {
+      setLocked3dVillaIds((prev) => (prev.includes(villaId) ? prev : [...prev, villaId]));
+      handleSelectVilla(villaId, true);
+    },
+    [handleSelectVilla]
+  );
+
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
       <Header
@@ -489,15 +545,21 @@ export default function App() {
         <HeroSection
           locale={locale}
           currency={currency}
-          ambiance={ambiance}
+          villas3d={villas3d}
           selectedVillaId={selectedVillaId}
+          coveHour={coveHour}
+          seaBreeze={seaBreeze}
+          cameraPreset={cameraPreset}
           checkIn={checkIn}
           checkOut={checkOut}
           adults={adults}
           childrenCount={childrenCount}
           quote={quote}
-          onAmbianceChange={setAmbiance}
+          onCoveHourChange={handleCoveHourChange}
+          onSeaBreezeChange={setSeaBreeze}
+          onCameraPresetChange={setCameraPreset}
           onSelectVilla={(id) => handleSelectVilla(id, false)}
+          onReserveVillaLock={handleReserveVillaLock}
           onCheckInChange={(val) => handleDatesChange(val, checkOut)}
           onCheckOutChange={(val) => setCheckOut(val)}
           onAdultsChange={(val) => setAdults(val)}
@@ -530,34 +592,50 @@ export default function App() {
           />
         </Suspense>
 
-        <VillasSection
-          locale={locale}
-          currency={currency}
-          checkIn={checkIn}
-          checkOut={checkOut}
-          selectedVillaId={selectedVillaId}
-          blueprintModalVilla={blueprintModalVilla}
-          onSelectVilla={(id) => handleSelectVilla(id, true)}
-          onOpenBlueprintModal={setBlueprintModalVilla}
-        />
+        <Suspense
+          fallback={
+            <SectionSkeleton
+              label={locale === 'vi' ? 'Đang tải Bộ Sưu Tập Biệt Thự...' : 'Loading Signature Residences...'}
+            />
+          }
+        >
+          <VillasSection
+            locale={locale}
+            currency={currency}
+            checkIn={checkIn}
+            checkOut={checkOut}
+            selectedVillaId={selectedVillaId}
+            blueprintModalVilla={blueprintModalVilla}
+            onSelectVilla={(id) => handleSelectVilla(id, true)}
+            onOpenBlueprintModal={setBlueprintModalVilla}
+          />
+        </Suspense>
 
-        <ExperiencesSection
-          locale={locale}
-          currency={currency}
-          checkIn={checkIn}
-          stayNights={Math.max(2, quote.nights || 3)}
-          selectedAddOnIds={selectedAddOnIds}
-          quoteGrandTotalVnd={quote.grandTotalVnd}
-          itinerarySlots={itinerarySlots}
-          onToggleAddOn={handleToggleAddOn}
-          onAddItinerarySlot={handleAddItinerarySlot}
-          onRemoveItinerarySlot={handleRemoveItinerarySlot}
-          onMoveItinerarySlotDay={handleMoveItinerarySlotDay}
-          onToggleBespokeExperience={handleToggleBespokeExperience}
-          onResetItinerarySample={handleResetItinerarySample}
-          onExportItineraryMarkdown={handleExportItineraryMarkdown}
-          onPrintDossier={() => handlePrintPdf(reservations[0] ?? null)}
-        />
+        <Suspense
+          fallback={
+            <SectionSkeleton
+              label={locale === 'vi' ? 'Đang tải Hành Trình Trải Nghiệm...' : 'Loading Coastal Rituals & Itinerary...'}
+            />
+          }
+        >
+          <ExperiencesSection
+            locale={locale}
+            currency={currency}
+            checkIn={checkIn}
+            stayNights={Math.max(2, quote.nights || 3)}
+            selectedAddOnIds={selectedAddOnIds}
+            quoteGrandTotalVnd={quote.grandTotalVnd}
+            itinerarySlots={itinerarySlots}
+            onToggleAddOn={handleToggleAddOn}
+            onAddItinerarySlot={handleAddItinerarySlot}
+            onRemoveItinerarySlot={handleRemoveItinerarySlot}
+            onMoveItinerarySlotDay={handleMoveItinerarySlotDay}
+            onToggleBespokeExperience={handleToggleBespokeExperience}
+            onResetItinerarySample={handleResetItinerarySample}
+            onExportItineraryMarkdown={handleExportItineraryMarkdown}
+            onPrintDossier={() => handlePrintPdf(reservations[0] ?? null)}
+          />
+        </Suspense>
 
         {/* Lazy-loaded Dynamic RevPAR & Direct-vs-OTA Yield Studio */}
         <Suspense
@@ -602,43 +680,53 @@ export default function App() {
           />
         </Suspense>
 
-        <BookingSection
-          locale={locale}
-          currency={currency}
-          selectedVillaId={selectedVillaId}
-          availability={availability}
-          checkIn={checkIn}
-          checkOut={checkOut}
-          adults={adults}
-          childrenCount={childrenCount}
-          selectedAddOnIds={selectedAddOnIds}
-          appliedPromoCode={appliedPromoCode}
-          guest={guest}
-          quote={quote}
-          onSelectVilla={(id) => handleSelectVilla(id, false)}
-          onDatesChange={handleDatesChange}
-          onOccupancyChange={(nextAdults, nextChildren) => {
-            setAdults(nextAdults);
-            setChildrenCount(nextChildren);
-          }}
-          onToggleAddOn={handleToggleAddOn}
-          onPromoChange={setAppliedPromoCode}
-          onGuestChange={handleGuestChange}
-          onConfirmReservation={() => void handleConfirmReservation()}
-        />
+        <Suspense
+          fallback={
+            <SectionSkeleton
+              label={locale === 'vi' ? 'Đang tải Công Cụ Đặt Biệt Thự Trực Tiếp...' : 'Loading Direct Reservation Engine...'}
+            />
+          }
+        >
+          <BookingSection
+            locale={locale}
+            currency={currency}
+            selectedVillaId={selectedVillaId}
+            availability={availability}
+            checkIn={checkIn}
+            checkOut={checkOut}
+            adults={adults}
+            childrenCount={childrenCount}
+            selectedAddOnIds={selectedAddOnIds}
+            appliedPromoCode={appliedPromoCode}
+            guest={guest}
+            quote={quote}
+            onSelectVilla={(id) => handleSelectVilla(id, false)}
+            onDatesChange={handleDatesChange}
+            onOccupancyChange={(nextAdults, nextChildren) => {
+              setAdults(nextAdults);
+              setChildrenCount(nextChildren);
+            }}
+            onToggleAddOn={handleToggleAddOn}
+            onPromoChange={setAppliedPromoCode}
+            onGuestChange={handleGuestChange}
+            onConfirmReservation={() => void handleConfirmReservation()}
+          />
+        </Suspense>
 
-        <ReservationsSection
-          locale={locale}
-          currency={currency}
-          reservations={reservations}
-          onOpenPass={(res) => {
-            setActivePassReservation(res);
-            setPrintReservation(res);
-            setPrintMode('reservation');
-          }}
-          onDownloadIcs={handleDownloadIcs}
-          onCancelReservation={(code) => void handleCancelReservation(code)}
-        />
+        <Suspense fallback={null}>
+          <ReservationsSection
+            locale={locale}
+            currency={currency}
+            reservations={reservations}
+            onOpenPass={(res) => {
+              setActivePassReservation(res);
+              setPrintReservation(res);
+              setPrintMode('reservation');
+            }}
+            onDownloadIcs={handleDownloadIcs}
+            onCancelReservation={(code) => void handleCancelReservation(code)}
+          />
+        </Suspense>
       </main>
 
       <Footer locale={locale} />
@@ -684,18 +772,20 @@ export default function App() {
         </Suspense>
       )}
 
-      {printMode === 'retreat' ? (
-        <PrintRetreatProposalSheet
-          proposal={printRetreatProposal ?? retreatProposal}
-          locale={locale}
-        />
-      ) : (
-        <PrintFolioSheet
-          reservation={printReservation ?? activePassReservation ?? reservations[0] ?? null}
-          liveItinerarySlots={itinerarySlots}
-          locale={locale}
-        />
-      )}
+      <Suspense fallback={null}>
+        {printMode === 'retreat' ? (
+          <PrintRetreatProposalSheet
+            proposal={printRetreatProposal ?? retreatProposal}
+            locale={locale}
+          />
+        ) : (
+          <PrintFolioSheet
+            reservation={printReservation ?? activePassReservation ?? reservations[0] ?? null}
+            liveItinerarySlots={itinerarySlots}
+            locale={locale}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

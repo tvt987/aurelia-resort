@@ -54,8 +54,17 @@ export function Header({
         >
           <CrestIcon className="h-9 w-9 shrink-0 text-[var(--ink-primary)] transition-transform duration-300 group-hover:scale-105" />
           <div className="leading-tight">
-            <div className="font-display text-xl font-semibold tracking-[0.18em] text-[var(--ink-primary)] sm:text-2xl">
-              AURELIA
+            <div className="flex items-center gap-2">
+              <span className="font-display text-xl font-semibold tracking-[0.18em] text-[var(--ink-primary)] sm:text-2xl">
+                AURELIA
+              </span>
+              <span
+                data-testid="version-badge"
+                className="font-mono-num rounded-full border px-1.5 py-0.5 text-[9px] font-semibold tracking-[0.08em] text-[var(--accent-terracotta)]"
+                style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--bg-elevated)' }}
+              >
+                v5.0
+              </span>
             </div>
             <div className="max-w-[160px] truncate text-[9px] font-medium tracking-[0.15em] text-[var(--ink-muted)] uppercase sm:max-w-none">
               {copy.brandSub}

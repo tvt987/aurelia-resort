@@ -252,3 +252,51 @@ export function CrownIcon(props: IconProps) {
     </svg>
   );
 }
+
+export function WavesIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M2.5 8.2c1.8-1.6 3.7-1.6 5.5 0s3.7 1.6 5.5 0 2.5-1.3 4-.4" />
+      <path d="M2.5 12.6c1.8-1.6 3.7-1.6 5.5 0s3.7 1.6 5.5 0 2.5-1.3 4-.4" />
+    </svg>
+  );
+}
+
+export function OrbitIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <circle cx="10" cy="10" r="2.4" />
+      <ellipse cx="10" cy="10" rx="7.5" ry="3.4" transform="rotate(-24 10 10)" />
+      <circle cx="15.8" cy="7.4" r="1.2" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function EyeHorizonIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M2.25 10s3-4.75 7.75-4.75S17.75 10 17.75 10s-3 4.75-7.75 4.75S2.25 10 2.25 10Z" />
+      <circle cx="10" cy="10" r="2.25" />
+    </svg>
+  );
+}
+
+export function LockShieldIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <rect x="4" y="8.75" width="12" height="8.25" rx="2" />
+      <path d="M6.75 8.75V6.25a3.25 3.25 0 0 1 6.5 0v2.5" />
+      <circle cx="10" cy="12.75" r="1" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function LanternIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M7.5 3.5h5M8.5 16.5h3M10 2v1.5M10 16.5V18" />
+      <rect x="6" y="5.5" width="8" height="9" rx="3" />
+      <path d="M10 8.2v3.6" />
+    </svg>
+  );
+}

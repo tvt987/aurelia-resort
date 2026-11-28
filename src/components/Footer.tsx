@@ -96,7 +96,7 @@ export function Footer({ locale }: FooterProps) {
 
         <div className="mt-6 flex flex-col items-start justify-between gap-2 text-[11px] text-[var(--ink-muted)] sm:flex-row sm:items-center">
           <div>{copy.footer.directNote}</div>
-          <div className="font-mono-num">© 2026 Aurelia Phu Quoc Resort &amp; Villas</div>
+          <div className="font-mono-num">© 2026 Aurelia Phu Quoc Resort &amp; Villas · v5.0 3D Coastal Twin</div>
         </div>
       </div>
     </footer>

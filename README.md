@@ -1,13 +1,13 @@
-# Aurelia Phu Quoc Resort & Villas v4.0 — Interactive Beachfront Estate Masterplan, Dynamic Seasonal Rate Rules & `.NET 10` Hospitality PMS
+# Aurelia Phu Quoc Resort & Villas v5.0 — 60fps 3D Bai Kem Ocean Cove Twin, Clickable Infinity Villas, Dynamic Rate Rules & `.NET 10` Hospitality PMS
 
 [![Live Demo](https://img.shields.io/badge/Live_Platform-GitHub_Pages-2c5e4f?style=flat-square)](https://tvt987.github.io/aurelia-resort/)
-[![Frontend Tests](https://img.shields.io/badge/Vitest-96_Passing-2c5e4f?style=flat-square)](#verification--benchmark-matrix)
+[![Frontend Tests](https://img.shields.io/badge/Vitest-128_Passing-2c5e4f?style=flat-square)](#verification--benchmark-matrix)
 [![Backend Tests](https://img.shields.io/badge/.NET_10_xUnit-38_Passing-b4532a?style=flat-square)](#verification--benchmark-matrix)
 [![OpenAPI](https://img.shields.io/badge/OpenAPI-3.1.0-1e4b52?style=flat-square)](docs/openapi.yaml)
 
-**Aurelia Phu Quoc Resort & Villas v4.0** is an end-to-end luxury hospitality Property Management System (PMS), interactive Bai Kem architectural beachfront masterplan, stacked seasonal rate-rule optimizer, and General Manager Dynamic RevPAR Yield Studio engineered as a production **React 19 + TypeScript + Vite 6** & **Clean Architecture `.NET 10` Minimal API** monorepo.
+**Aurelia Phu Quoc Resort & Villas v5.0** is an end-to-end luxury hospitality Property Management System (PMS) featuring a **60fps Three.js PBR 3D Bai Kem Phu Quoc Tropical Ocean Cove & Clickable Infinity Villa Twin** right on the primary hero stage, interactive beachfront masterplan, stacked seasonal rate-rule optimizer, and General Manager Dynamic RevPAR Yield Studio engineered as a production **React 19 + TypeScript + Three.js + Vite 6** & **Clean Architecture `.NET 10` Minimal API** monorepo.
 
-Engineered to eliminate **18% OTA commissions** (Agoda / Booking.com), guarantee **zero double-bookings** under concurrent reservation races via half-open interval locks + `Idempotency-Key` replay, and deliver a sunlit Phu Quoc warm limestone & linen (`#FAF7F2`) 5-star editorial experience.
+Engineered to eliminate **18% OTA commissions** (Agoda / Booking.com), guarantee **zero double-bookings** under concurrent reservation races via half-open interval locks + `Idempotency-Key` replay, keep initial entry JS `< 95 kB` via strict code-splitting (`three` + lazy `PhuQuocCove3DStage`), and deliver a sunlit Phu Quoc warm limestone & linen (`#FAF7F2`) 5-star editorial experience.
 
 ---
 
@@ -15,9 +15,9 @@ Engineered to eliminate **18% OTA commissions** (Agoda / Booking.com), guarantee
 
 ```mermaid
 flowchart LR
-    Guest["Guest / Resort GM Browser<br/>React 19 + TS + Tailwind v4<br/>Lazy Estate SVG + Rate Rules + IndexedDB Vault"]
+    Guest["Guest / Resort GM Browser<br/>React 19 + TS + Three.js PBR (Lazy)<br/>60fps 3D Bai Kem Cove + Rate Rules + IndexedDB Vault"]
     Nginx["Nginx 1.27 Gateway<br/>Strict CSP · Gzip · Static Assets<br/>Reverse Proxy /api/*"]
-    Api[".NET 10 Minimal API<br/>Aurelia.Api v4.0<br/>ProblemDetails · CORS · Security Headers"]
+    Api[".NET 10 Minimal API<br/>Aurelia.Api v5.0<br/>ProblemDetails · CORS · Security Headers"]
     Domain["Aurelia.Domain<br/>EstateMasterplanService<br/>RateRulesOptimizerEngine<br/>DynamicPricingEngine · RevParYieldAnalyzer<br/>VillaReservationConflictGuard"]
     Pg[("PostgreSQL 16<br/>GiST Exclusion Lock<br/>daterange '[)'")]
     Redis[("Redis 7<br/>Availability & Yield<br/>Read-Through Cache")]
@@ -31,9 +31,16 @@ flowchart LR
 
 ---
 
-## Key Capabilities Shipped in v4.0
+## Key Capabilities Shipped in v5.0
 
-### 1. Interactive Beachfront Estate Masterplan SVG & Golden-Hour Sun Scrubber
+### 1. 60fps Three.js PBR 3D Bai Kem Phu Quoc Ocean Cove & Clickable Infinity Villas (Primary Hero Stage)
+- **Deterministic 3D Coastal Topography, Atmosphere & Camera Engine** (`src/engines/phuQuocCove3dEngine.ts` + lazy code-split `PhuQuocCove3DStage.tsx`):
+  - Sculpted terraced Bai Kem crescent cove with powder-ivory shoreline, faceted coastal basalt outcrops, distant An Thoi archipelago islets, custom animated GLSL shimmering turquoise ocean shader with Fresnel reflections & surf foam, wooden teak over-water pier, swaying 360° tropical coconut palms, and a gently bobbing 52ft white sailing catamaran.
+  - **Direct 3D Raycast Villa Selection (`V-01..V-06`)**: Click any white-stone & Indochine teak 3D villa directly on the cove to smoothly glide the camera toward its glowing cyan infinity pool, illuminate a rotating warm-gold beacon ring, and inspect live **Ocean Sightline (`0–100`)**, **Nightly RevPAR**, **Direct vs 18% OTA Savings**, occupancy/lock status (`Available` / `Locked 409` / `VIP Hold`), and 1-click **`RESERVE VILLA (409 LOCK)`**.
+  - **Golden-Hour Sunset & Starlit Lantern Scrubber (`06:30 Dawn` -> `13:00 Turquoise Noon` -> `17:45 Phu Quoc Crimson Sunset` -> `20:30 Starlit Lanterns`)**: Live sun elevation, shadow sweep, sky & ocean Fresnel color grading, and automatic `2700K` underwater infinity-pool + warm villa/pier lantern ignition after `18:15`.
+  - **Interactive Camera & Sea Physics Controls**: `COVE ORBIT` / `TERRACE POV` (eye-level beside the selected villa's infinity pool overlooking the sea) / `AERIAL`, plus `CALM GLASS SEA` vs `TROPICAL BREEZE` wave, catamaran & palm physics toggle.
+
+### 2. Interactive Beachfront Estate Masterplan SVG & Dynamic Stacked Rate Rules (v4.0 Preserved)
 - **Bai Kem / Phu Quoc Peninsula Architectural Site-Plan** (`src/engines/estateMasterplanEngine.ts` + lazy `EstateMasterplanMap.tsx`):
   - Multi-layered declarative SVG depicting **Turquoise Shoreline**, bathymetric reef contours, **Coral Reef Jetty** with moored 52ft catamaran, **Infinity Cliffside & Beachfront Villas (`V-01..V-06`)**, **Lagoon Pavilions**, **Holistic Spa Sanctuary**, and **Private Beach Dining Deck**.
   - Clicking any villa pin (`V-01..V-06`) illuminates its architectural footprint & sightline and displays exact **oceanfront elevation (`+4m..+32m ASL`)**, **private infinity pool area (`32..121 m²`)**, **unobstructed sunset azimuth (`258° WSW`)**, **distance to beach (`10..85 m`)**, live occupancy status (**Available / Reserved / VIP Hold** synced with active reservations), and 1-click **"Select Villa for Booking & Quote"**.
