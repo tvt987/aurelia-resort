@@ -144,6 +144,42 @@ main > section:not(:first-of-type) {
   border-color: var(--border-hairline);
 }
 
+/* Wave 11 High-Contrast (>= 10:1) Translucent Obsidian HUD Chrome across all Diurnal Lighting Modes */
+.hud-glass {
+  background-color: rgba(10, 19, 30, 0.92);
+  border-color: rgba(228, 189, 111, 0.28);
+  color: #faf7f2;
+}
+
+.aurelia-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  outline: none;
+}
+
+.aurelia-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 2px;
+  background: #e4bd6f;
+  border: 1px solid #0b1622;
+  cursor: pointer;
+}
+
+.aurelia-slider::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border-radius: 2px;
+  background: #e4bd6f;
+  border: 1px solid #0b1622;
+  cursor: pointer;
+}
+
 /* Pulse marker animation for Masterplan SVG */
 @keyframes aureliaPulse {
   0% {

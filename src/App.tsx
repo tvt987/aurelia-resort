@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import type { GuestDraft } from './components/BookingSection';
+import { VILLAS_18, getVilla18ByCode } from './data/villas18';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
@@ -8,118 +8,106 @@ import {
   type StudioShortcutItem,
 } from './components/StudioShortcutLegend';
 import {
-  dispatchWave9StageControl,
-  extractShortcutEventLike,
-  resolveStudioShortcut,
-} from './engines/wave9Studio';
-import {
-  build30DayAvailability,
-  findEarliestAvailableRange,
-  validateAvailabilityRange,
-} from './engines/availabilityEngine';
+  probeSameOriginLiveApi,
+  resolveInitialApiMode,
+  submitSuiteHoldLock,
+  type HoldIdempotencyEntry,
+  type SuiteHoldApiResponse,
+} from './engines/apiClient';
 import {
   addDaysIso,
   calculateBookingQuote,
-  diffDaysIso,
-  generateBookingCode,
   getTodayIsoLocal,
 } from './engines/booking';
+import type { Currency, Locale, ThemeMode } from './engines/catalog';
+import { formatResortMoney } from './engines/currencyEngine';
 import {
-  VILLAS,
-  type AmbianceMode,
-  type Currency,
-  type Locale,
-  type ThemeMode,
-  type VillaCategory,
-} from './engines/catalog';
-import {
-  addItinerarySlot,
-  createDefaultItinerary,
   exportItineraryMarkdown,
-  extractLinkedAddOnIds,
-  getLinkedAddOnIdForTemplate,
   loadItineraryFromVault,
-  moveItinerarySlotDay,
-  removeItinerarySlot,
-  saveItineraryToVault,
-  toggleBespokeExperienceSlot,
-  type ItineraryPeriod,
   type ItinerarySlot,
 } from './engines/itineraryEngine';
+import { computeCoastalMicroclimate } from './engines/microclimateEngine';
 import {
   buildReservationRecord,
   generateReservationIcs,
   type SavedReservation,
 } from './engines/passAndExport';
 import {
-  COVE_DEFAULT_HOUR,
-  buildPhuQuocCoveVillas,
-  type CoveCameraPreset,
-  type SeaBreezeMode,
-} from './engines/phuQuocCove3dEngine';
-import {
-  calculateRetreatProposal,
-  generateRetreatProposalMarkdown,
-  recommendVillaBlocks,
-  type RetreatPlannerInput,
-  type RetreatProposalQuote,
-} from './engines/retreatPlannerEngine';
-import {
-  saveReservation,
   seedInitialReservationIfEmpty,
   updateReservationStatus,
 } from './engines/storage';
+import { computeVillaStagingBom } from './engines/villaCadEngine';
+import { filterAndSortVillas18 } from './engines/villaInventoryEngine';
+import {
+  dispatchWave9StageControl,
+  extractShortcutEventLike,
+  resolveStudioShortcut,
+} from './engines/wave9Studio';
+import {
+  DEFAULT_COMPARISON_CODES,
+  DEFAULT_INVENTORY_FILTER,
+  DEFAULT_VILLA_CODE,
+  RESORT_HERO_DEFAULT_HOUR,
+  type ActiveSuiteHold,
+  type ApiConnectionMode,
+  type AureliaStudioState,
+  type CadMeasurementPin,
+  type CoastalLandmarkId,
+  type CoveOverlayMode,
+  type CurrencyCode,
+  type InteriorAmbiancePreset,
+  type ResortCameraMode,
+  type ResortSeasonId,
+  type VillaInventoryFilter,
+} from './types/resortContract';
 
-const EstateMasterplanMap = lazy(() => import('./components/EstateMasterplanMap'));
+// Strictly lazy-loaded deep workbench studios (keeps initial entry JS lean <= 65 kB!)
+const VillaInventoryMatrix = lazy(() => import('./components/VillaInventoryMatrix'));
+const VillaFloorplanStudio = lazy(() => import('./components/VillaFloorplanStudio'));
+const TerraceMicroclimateLab = lazy(() => import('./components/TerraceMicroclimateLab'));
+const TariffItineraryStudio = lazy(() => import('./components/TariffItineraryStudio'));
 const YieldRevenueStudio = lazy(() => import('./components/YieldRevenueStudio'));
-const MiceWeddingPlanner = lazy(() => import('./components/MiceWeddingPlanner'));
-const ReservationCheckoutModal = lazy(() => import('./components/ReservationCheckoutModal'));
+const VillaComparisonDrawer = lazy(() => import('./components/VillaComparisonDrawer'));
+const SuiteHoldModal = lazy(() => import('./components/SuiteHoldModal'));
 const ConciergeVaultDrawer = lazy(() => import('./components/ConciergeVaultDrawer'));
-const VillasSection = lazy(() =>
-  import('./components/VillasSection').then((m) => ({ default: m.VillasSection }))
-);
-const ExperiencesSection = lazy(() =>
-  import('./components/ExperiencesSection').then((m) => ({ default: m.ExperiencesSection }))
-);
-const BookingSection = lazy(() =>
-  import('./components/BookingSection').then((m) => ({ default: m.BookingSection }))
-);
-const ReservationsSection = lazy(() =>
-  import('./components/ReservationsSection').then((m) => ({ default: m.ReservationsSection }))
-);
+const ReservationCheckoutModal = lazy(() => import('./components/ReservationCheckoutModal'));
 const PrintFolioSheet = lazy(() =>
-  import('./components/PrintFolioSheet').then((m) => ({ default: m.PrintFolioSheet }))
-);
-const PrintRetreatProposalSheet = lazy(() =>
-  import('./components/PrintRetreatProposalSheet').then((m) => ({
-    default: m.PrintRetreatProposalSheet,
-  }))
+  import('./components/PrintFolioSheet').then((m) => ({ default: m.PrintFolioSheet })),
 );
 
-const THEME_STORAGE_KEY = 'aurelia_theme_v1';
-const AMBIANCE_STORAGE_KEY = 'aurelia_ambiance_v2';
+const THEME_STORAGE_KEY = 'aurelia_theme_v6';
+const HOLDS_STORAGE_KEY = 'aurelia_v6_active_holds';
 
 function getInitialTheme(): ThemeMode {
   try {
     const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
     if (saved === 'dark' || saved === 'light') return saved;
   } catch {
-    // fallback to light editorial limestone theme
+    // ignore storage restrictions
   }
   return 'light';
 }
 
-function getInitialAmbiance(): AmbianceMode {
+function loadActiveHolds(): Record<string, ActiveSuiteHold> {
+  if (typeof window === 'undefined') return {};
   try {
-    const saved = window.localStorage.getItem(AMBIANCE_STORAGE_KEY);
-    if (saved === 'daylight' || saved === 'golden_hour' || saved === 'starlight') return saved;
+    const raw = window.localStorage.getItem(HOLDS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, ActiveSuiteHold>;
+    const now = Date.now();
+    const cleaned: Record<string, ActiveSuiteHold> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (v && typeof v.holdId === 'string' && typeof v.expiresAtMs === 'number' && v.expiresAtMs > now) {
+        cleaned[k] = v;
+      }
+    }
+    return cleaned;
   } catch {
-    // fallback to golden hour
+    return {};
   }
-  return 'golden_hour';
 }
 
-function triggerUtf8Download(filename: string, content: string, mimeType: string): void {
+function triggerDownload(filename: string, content: string, mimeType: string): void {
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
@@ -131,16 +119,14 @@ function triggerUtf8Download(filename: string, content: string, mimeType: string
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function SectionSkeleton({ label }: { label: string }) {
+function StudioBandFallback({ label }: { readonly label: string }) {
   return (
     <section
-      className="no-print border-b py-16"
+      className="no-print border-b py-12"
       style={{ borderColor: 'var(--border-hairline)', backgroundColor: 'var(--bg-canvas)' }}
     >
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div
-          className="surface-card rounded-2xl p-8 text-center text-xs font-medium tracking-[0.16em] text-[var(--ink-muted)] uppercase"
-        >
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
+        <div className="surface-card font-mono-num rounded-sm p-6 text-center text-xs tracking-[0.16em] text-[var(--ink-muted)] uppercase">
           {label}
         </div>
       </div>
@@ -148,10 +134,17 @@ function SectionSkeleton({ label }: { label: string }) {
   );
 }
 
-const AURELIA_SECTION_IDS = ['sanctuary', 'masterplan', 'villas', 'reserve'] as const;
+const SECTION_IDS = [
+  'sanctuary',
+  'inventory-18',
+  'cad-staging',
+  'terrace-microclimate',
+  'tariff-itinerary',
+  'yield-studio',
+] as const;
 
-const AURELIA_SHORTCUT_ITEMS: readonly StudioShortcutItem[] = [
-  { keys: '1-4', labelEn: 'Jump Core Sections', labelVi: 'Chuyển nhanh phân khu' },
+const SHORTCUT_ITEMS: readonly StudioShortcutItem[] = [
+  { keys: '1-6', labelEn: 'Jump Core Studios', labelVi: 'Chuyển nhanh 6 Studio' },
   { keys: 'Space', labelEn: 'Play / Pause 3D Cove', labelVi: 'Chạy / Tạm dừng Vịnh 3D' },
   { keys: 'R', labelEn: 'Reset 3D Camera', labelVi: 'Đặt lại góc nhìn 3D' },
   { keys: 'L', labelEn: 'Toggle EN / VI', labelVi: 'Đổi ngôn ngữ EN / VI' },
@@ -159,69 +152,73 @@ const AURELIA_SHORTCUT_ITEMS: readonly StudioShortcutItem[] = [
 ];
 
 export default function App() {
-  const [locale, setLocale] = useState<Locale>('en');
-  const [currency, setCurrency] = useState<Currency>('VND');
-  const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
-  const [ambiance, setAmbiance] = useState<AmbianceMode>(getInitialAmbiance);
-  const [shortcutHelpOpen, setShortcutHelpOpen] = useState<boolean>(false);
-
   const todayIso = useMemo(() => getTodayIsoLocal(), []);
-  const [selectedVillaId, setSelectedVillaId] = useState<string>(VILLAS[0].id);
-  const [coveHour, setCoveHour] = useState<number>(COVE_DEFAULT_HOUR);
-  const [seaBreeze, setSeaBreeze] = useState<SeaBreezeMode>('calm');
-  const [cameraPreset, setCameraPreset] = useState<CoveCameraPreset>('cove_orbit');
-  const [locked3dVillaIds, setLocked3dVillaIds] = useState<string[]>([]);
+
+  // Core Spatial & Workbench State
+  const [locale, setLocale] = useState<Locale>('en');
+  const [currency, setCurrency] = useState<CurrencyCode>('VND');
+  const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
+  const [apiMode, setApiMode] = useState<ApiConnectionMode>(resolveInitialApiMode);
+
+  const [selectedVillaCode, setSelectedVillaCode] = useState<string>(DEFAULT_VILLA_CODE);
+  const [hoveredVillaCode, setHoveredVillaCode] = useState<string | null>(null);
+  const [inventoryFilter, setInventoryFilter] = useState<VillaInventoryFilter>(
+    DEFAULT_INVENTORY_FILTER,
+  );
+  const [comparisonVillaCodes, setComparisonVillaCodes] = useState<string[]>([
+    ...DEFAULT_COMPARISON_CODES,
+  ]);
+  const [highlightCompareIn3D, setHighlightCompareIn3D] = useState<boolean>(false);
+
+  const [activeHolds, setActiveHolds] = useState<Record<string, ActiveSuiteHold>>(loadActiveHolds);
+  const [idempotencyLedger, setIdempotencyLedger] = useState<Record<string, HoldIdempotencyEntry>>(
+    {},
+  );
+
+  // CAD Floorplan, Staging & Cutaway State
+  const [ambiancePreset, setAmbiancePreset] = useState<InteriorAmbiancePreset>('tropical-teak');
+  const [activeCadRoomId, setActiveCadRoomId] = useState<string | null>('master');
+  const [measurementPins, setMeasurementPins] = useState<CadMeasurementPin[]>([]);
+  const [cutawayActive, setCutawayActive] = useState<boolean>(false);
+
+  // Diurnal Lighting (default 17:15 Phu Quoc Tropical Golden Hour!), Camera & Sightlines
+  const [timeOfDayHours, setTimeOfDayHours] = useState<number>(RESORT_HERO_DEFAULT_HOUR);
+  const [season, setSeason] = useState<ResortSeasonId>('vernal');
+  const [cameraMode, setCameraMode] = useState<ResortCameraMode>('aerial');
+  const [seaBreeze, setSeaBreeze] = useState<'calm' | 'breeze'>('calm');
+  const [showSightlineLasers, setShowSightlineLasers] = useState<boolean>(false);
+  const [activeLandmarkId, setActiveLandmarkId] = useState<CoastalLandmarkId>('ALL');
+  const [overlayMode, setOverlayMode] = useState<CoveOverlayMode>('archviz-pure');
+
+  // Booking / Itinerary / Guest State
   const [checkIn, setCheckIn] = useState<string>(() => addDaysIso(todayIso, 10));
   const [checkOut, setCheckOut] = useState<string>(() => addDaysIso(todayIso, 13));
   const [adults, setAdults] = useState<number>(2);
   const [childrenCount, setChildrenCount] = useState<number>(0);
+  const [selectedAddOnIds, setSelectedAddOnIds] = useState<string[]>([
+    'sunset-yacht',
+    'floating-breakfast',
+  ]);
+  const [promoCode, setPromoCode] = useState<string>('AURELIA15');
+  const [guestName, setGuestName] = useState<string>('Truong Van Tinh');
+  const [guestEmail, setGuestEmail] = useState<string>('concierge@aureliaphuquoc.vn');
 
-  // Concierge Day-by-Day Itinerary (persisted in localStorage Guest Vault)
-  const [itinerarySlots, setItinerarySlots] = useState<ItinerarySlot[]>(() =>
-    loadItineraryFromVault()
-  );
-
-  // Start selected add-ons synced with floating-breakfast so toggling bespoke itinerary pills produces an immediate visible quote delta
-  const [selectedAddOnIds, setSelectedAddOnIds] = useState<string[]>(['floating-breakfast']);
-  const [appliedPromoCode, setAppliedPromoCode] = useState<string>('AURELIA15');
-  const [guest, setGuest] = useState<GuestDraft>({
-    guestName: '',
-    guestEmail: '',
-    guestPhone: '',
-    arrivalTime: '14:00',
-    specialRequests: '',
-  });
-
+  // Vault, Drawers & Modals (NEVER unmount Hero 3D Canvas!)
   const [reservations, setReservations] = useState<SavedReservation[]>([]);
-  const [activePassReservation, setActivePassReservation] = useState<SavedReservation | null>(null);
+  const [itinerarySlots] = useState<ItinerarySlot[]>(() => loadItineraryFromVault());
+  const [compareDrawerOpen, setCompareDrawerOpen] = useState<boolean>(false);
   const [vaultDrawerOpen, setVaultDrawerOpen] = useState<boolean>(false);
+  const [holdModalVillaCode, setHoldModalVillaCode] = useState<string | null>(null);
+  const [activePassReservation, setActivePassReservation] = useState<SavedReservation | null>(null);
   const [printReservation, setPrintReservation] = useState<SavedReservation | null>(null);
-  const [printRetreatProposal, setPrintRetreatProposal] = useState<RetreatProposalQuote | null>(null);
-  const [printMode, setPrintMode] = useState<'reservation' | 'retreat'>('reservation');
-  const [blueprintModalVilla, setBlueprintModalVilla] = useState<VillaCategory | null>(null);
+  const [shortcutHelpOpen, setShortcutHelpOpen] = useState<boolean>(false);
 
-  // Multi-Villa Group, Wedding & Corporate MICE Retreat Planner
-  const [retreatInput, setRetreatInput] = useState<RetreatPlannerInput>(() => ({
-    eventType: 'corporate_mice',
-    organizationOrCouple: 'Horizon Global Executive Summit 2026',
-    eventDateIso: addDaysIso(todayIso, 42),
-    nights: 3,
-    guestCount: 48,
-    villaBlocks: recommendVillaBlocks(48),
-    modules: {
-      galaBeachfrontDinner: true,
-      privateCatamaranCharter: true,
-      helipadTransfer: false,
-      wellnessRetreat: true,
-    },
-  }));
-
-  const retreatProposal = useMemo(
-    () => calculateRetreatProposal(retreatInput),
-    [retreatInput]
+  const selectedVilla = useMemo(
+    () => getVilla18ByCode(selectedVillaCode),
+    [selectedVillaCode],
   );
 
-  // Sync theme to document root & localStorage
+  // Persist theme & active 72h holds
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     try {
@@ -231,30 +228,35 @@ export default function App() {
     }
   }, [theme]);
 
-  // Sync ambiance to localStorage
   useEffect(() => {
     try {
-      window.localStorage.setItem(AMBIANCE_STORAGE_KEY, ambiance);
+      window.localStorage.setItem(HOLDS_STORAGE_KEY, JSON.stringify(activeHolds));
     } catch {
       // ignore storage errors
     }
-  }, [ambiance]);
-
-  // Persist concierge itinerary in Guest Vault
-  useEffect(() => {
-    saveItineraryToVault(itinerarySlots);
-  }, [itinerarySlots]);
+  }, [activeHolds]);
 
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
 
   useEffect(() => {
+    let active = true;
+    void seedInitialReservationIfEmpty().then((list) => {
+      if (active) setReservations(list);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Keyboard shortcuts
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const action = resolveStudioShortcut(
         extractShortcutEventLike(e),
-        AURELIA_SECTION_IDS.length,
-        shortcutHelpOpen
+        SECTION_IDS.length,
+        shortcutHelpOpen,
       );
       if (!action) return;
       if (action.type === 'toggle-pause') {
@@ -270,313 +272,279 @@ export default function App() {
       } else if (action.type === 'close-help') {
         setShortcutHelpOpen(false);
       } else if (action.type === 'section') {
-        const targetId = AURELIA_SECTION_IDS[action.index - 1];
-        if (targetId) {
-          document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
+        const id = SECTION_IDS[action.index - 1];
+        if (id) document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [shortcutHelpOpen]);
 
-  // Seed initial demo reservation AUR-9Q2V on first visit
-  useEffect(() => {
-    let active = true;
-    void seedInitialReservationIfEmpty().then((list) => {
-      if (active) setReservations(list);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+  // Filtered 18-villa set synced directly into the 3D Cove stage
+  const filteredVillaCodes = useMemo(() => {
+    const matches = filterAndSortVillas18(VILLAS_18, inventoryFilter, activeHolds);
+    return new Set(matches.map((v) => v.code));
+  }, [inventoryFilter, activeHolds]);
 
-  // Live 30-day availability & dynamic yield heatmap for selected villa
-  const availability = useMemo(
-    () => build30DayAvailability(selectedVillaId, todayIso, reservations),
-    [selectedVillaId, todayIso, reservations]
-  );
-
-  // Booking quote directly fed by 30-day dynamic yield rates, sold-out guards & synced itinerary add-ons
+  // Live quote for selected villa
   const quote = useMemo(
     () =>
       calculateBookingQuote({
-        villaId: selectedVillaId,
+        villaId: selectedVilla.categoryId,
         checkIn,
         checkOut,
-        adults,
+        adults: Math.min(adults, selectedVilla.maxAdults),
         children: childrenCount,
         addOnIds: selectedAddOnIds,
-        promoCode: appliedPromoCode,
+        promoCode,
         referenceTodayIso: todayIso,
-        customNightRates: availability.rateMap,
-        soldOutDates: availability.soldOutDates,
       }),
+    [selectedVilla, checkIn, checkOut, adults, childrenCount, selectedAddOnIds, promoCode, todayIso],
+  );
+
+  const stagingBom = useMemo(
+    () => computeVillaStagingBom(selectedVilla, ambiancePreset),
+    [selectedVilla, ambiancePreset],
+  );
+
+  const studioState: AureliaStudioState = useMemo(
+    () => ({
+      selectedVillaCode,
+      hoveredVillaCode,
+      filteredVillaCodes,
+      comparisonVillaCodes,
+      highlightCompareIn3D,
+      activeHolds,
+      ambiancePreset,
+      activeCadRoomId,
+      measurementPins,
+      cutawayActive,
+      timeOfDayHours,
+      season,
+      cameraMode,
+      seaBreeze,
+      showSightlineLasers,
+      activeLandmarkId,
+      overlayMode,
+      currency,
+      locale,
+      theme,
+      apiMode,
+    }),
     [
-      selectedVillaId,
-      checkIn,
-      checkOut,
-      adults,
-      childrenCount,
-      selectedAddOnIds,
-      appliedPromoCode,
-      todayIso,
-      availability.rateMap,
-      availability.soldOutDates,
-    ]
+      selectedVillaCode,
+      hoveredVillaCode,
+      filteredVillaCodes,
+      comparisonVillaCodes,
+      highlightCompareIn3D,
+      activeHolds,
+      ambiancePreset,
+      activeCadRoomId,
+      measurementPins,
+      cutawayActive,
+      timeOfDayHours,
+      season,
+      cameraMode,
+      seaBreeze,
+      showSightlineLasers,
+      activeLandmarkId,
+      overlayMode,
+      currency,
+      locale,
+      theme,
+      apiMode,
+    ],
   );
 
-  const scrollToReserve = useCallback(() => {
-    const el = document.getElementById('reserve');
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const handleJumpToSection = useCallback((sectionId: string) => {
+    document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
 
-  const handleSelectVilla = useCallback(
-    (villaId: string, shouldScroll = false) => {
-      const target = VILLAS.find((v) => v.id === villaId);
-      setSelectedVillaId(villaId);
-      if (target) {
-        setAdults((prev) => Math.min(prev, target.maxAdults));
-        setChildrenCount((prev) => Math.min(prev, Math.max(0, target.maxGuests - 1)));
-      }
-      const nextWindow = build30DayAvailability(villaId, todayIso, reservations);
-      const check = validateAvailabilityRange(nextWindow, checkIn, checkOut);
-      if (!check.valid) {
-        const stayLen = Math.max(2, Math.min(5, diffDaysIso(checkIn, checkOut) || 3));
-        const openRange = findEarliestAvailableRange(nextWindow, stayLen, 9);
-        if (openRange) {
-          setCheckIn(openRange.checkIn);
-          setCheckOut(openRange.checkOut);
-        }
-      }
-      if (shouldScroll) {
-        scrollToReserve();
-      }
-    },
-    [scrollToReserve, todayIso, reservations, checkIn, checkOut]
-  );
-
-  const handleDatesChange = useCallback((nextCheckIn: string, nextCheckOut: string) => {
-    setCheckIn(nextCheckIn);
-    if (nextCheckOut <= nextCheckIn) {
-      setCheckOut(addDaysIso(nextCheckIn, 2));
-    } else {
-      setCheckOut(nextCheckOut);
-    }
+  const handleSelectVilla = useCallback((villaCode: string) => {
+    const v = getVilla18ByCode(villaCode);
+    setSelectedVillaCode(v.code);
+    setAdults((prev) => Math.min(prev, v.maxAdults));
+    setMeasurementPins([]);
   }, []);
 
-  const handleToggleAddOn = useCallback((addOnId: string) => {
-    setSelectedAddOnIds((prev) =>
-      prev.includes(addOnId) ? prev.filter((id) => id !== addOnId) : [...prev, addOnId]
-    );
-  }, []);
-
-  const handleGuestChange = useCallback((patch: Partial<GuestDraft>) => {
-    setGuest((prev) => ({ ...prev, ...patch }));
-  }, []);
-
-  const handleConfirmReservation = useCallback(async () => {
-    if (!quote.valid) return;
-    const code = generateBookingCode();
-    const record = buildReservationRecord(code, quote, guest, new Date().toISOString(), itinerarySlots);
-    const updated = await saveReservation(record);
-    setReservations(updated);
-    setActivePassReservation(record);
-    setPrintReservation(record);
-    setPrintMode('reservation');
-  }, [quote, guest, itinerarySlots]);
-
-  const handleDownloadIcs = useCallback(
-    (reservation: SavedReservation) => {
-      const icsContent = generateReservationIcs(reservation, locale);
-      triggerUtf8Download(
-        `Aurelia-Phu-Quoc-${reservation.bookingCode}.ics`,
-        icsContent,
-        'text/calendar;charset=utf-8'
-      );
-    },
-    [locale]
-  );
-
-  const handlePrintPdf = useCallback(
-    (reservation: SavedReservation | null) => {
-      const targetRecord =
-        reservation ??
-        buildReservationRecord(
-          'AUR-DRAFT',
-          quote,
-          {
-            guestName: guest.guestName.trim() || 'Aurelia VIP Guest',
-            guestEmail: guest.guestEmail.trim() || 'concierge@aureliaphuquoc.vn',
-            guestPhone: guest.guestPhone,
-            arrivalTime: guest.arrivalTime,
-            specialRequests: guest.specialRequests,
-          },
-          new Date().toISOString(),
-          itinerarySlots
-        );
-      setPrintMode('reservation');
-      setPrintReservation(targetRecord);
-      window.setTimeout(() => {
-        window.print();
-      }, 80);
-    },
-    [quote, guest, itinerarySlots]
-  );
-
-  const handleExportRetreatMarkdown = useCallback(
-    (proposal: RetreatProposalQuote) => {
-      const markdown = generateRetreatProposalMarkdown(proposal, locale);
-      triggerUtf8Download(
-        `Aurelia-Phu-Quoc-Proposal-${proposal.proposalCode}.md`,
-        markdown,
-        'text/markdown;charset=utf-8'
-      );
-    },
-    [locale]
-  );
-
-  const handlePrintRetreatProposal = useCallback((proposal: RetreatProposalQuote) => {
-    setPrintMode('retreat');
-    setPrintRetreatProposal(proposal);
-    window.setTimeout(() => {
-      window.print();
-    }, 80);
-  }, []);
-
-  const handleAddItinerarySlot = useCallback(
-    (params: { dayIndex: number; period: ItineraryPeriod; templateId: string; notes: string }) => {
-      setItinerarySlots((prev) => addItinerarySlot(prev, params));
-      const linkedAddOn = getLinkedAddOnIdForTemplate(params.templateId);
-      if (linkedAddOn) {
-        setSelectedAddOnIds((prev) =>
-          prev.includes(linkedAddOn) ? prev : [...prev, linkedAddOn]
-        );
+  const handleToggleCompare = useCallback((villaCode: string) => {
+    setComparisonVillaCodes((prev) => {
+      if (prev.includes(villaCode)) {
+        return prev.filter((c) => c !== villaCode);
       }
-    },
-    []
-  );
-
-  const handleRemoveItinerarySlot = useCallback((slotId: string) => {
-    setItinerarySlots((prev) => {
-      const target = prev.find((s) => s.id === slotId);
-      const next = removeItinerarySlot(prev, slotId);
-      if (target) {
-        const linked = getLinkedAddOnIdForTemplate(target.templateId);
-        if (linked && !extractLinkedAddOnIds(next).includes(linked)) {
-          setSelectedAddOnIds((curr) => curr.filter((id) => id !== linked));
-        }
+      if (prev.length >= 3) {
+        return [...prev.slice(1), villaCode];
       }
-      return next;
+      return [...prev, villaCode];
     });
   }, []);
 
-  const handleMoveItinerarySlotDay = useCallback(
-    (slotId: string, targetDayIndex: number) => {
-      const maxDays = Math.max(3, Math.min(7, (quote.nights || 3) + 1));
-      setItinerarySlots((prev) => moveItinerarySlotDay(prev, slotId, targetDayIndex, maxDays));
-    },
-    [quote.nights]
-  );
-
-  const handleToggleBespokeExperience = useCallback(
-    (templateId: string, defaultDayIndex: number) => {
-      const maxDays = Math.max(3, Math.min(7, (quote.nights || 3) + 1));
-      const linked = getLinkedAddOnIdForTemplate(templateId);
-      const alreadyInTimeline = itinerarySlots.some((s) => s.templateId === templateId);
-      const alreadyInQuote = linked ? selectedAddOnIds.includes(linked) : false;
-
-      if (alreadyInTimeline && alreadyInQuote) {
-        // Turn off in both timeline and booking quote
-        setItinerarySlots((prev) => prev.filter((s) => s.templateId !== templateId));
-        if (linked) {
-          setSelectedAddOnIds((prev) => prev.filter((id) => id !== linked));
-        }
-      } else {
-        // Activate in both timeline and booking quote
-        if (!alreadyInTimeline) {
-          const toggled = toggleBespokeExperienceSlot(
-            itinerarySlots,
-            templateId,
-            defaultDayIndex,
-            maxDays
-          );
-          setItinerarySlots(toggled.slots);
-        }
-        if (linked && !alreadyInQuote) {
-          setSelectedAddOnIds((prev) => [...prev, linked]);
-        }
-      }
-    },
-    [itinerarySlots, selectedAddOnIds, quote.nights]
-  );
-
-  const handleResetItinerarySample = useCallback(() => {
-    setItinerarySlots(createDefaultItinerary());
+  const handleProbeLiveApi = useCallback(async () => {
+    const res = await probeSameOriginLiveApi();
+    setApiMode(res.reachable ? 'live' : 'deterministic-twin');
   }, []);
 
-  const handleExportItineraryMarkdown = useCallback(() => {
-    const md = exportItineraryMarkdown(itinerarySlots, checkIn, guest.guestName, locale);
-    triggerUtf8Download(
-      `Aurelia-Concierge-Itinerary-${checkIn}.md`,
-      md,
-      'text/markdown;charset=utf-8'
+  const handleSubmitHold = useCallback(
+    async (params: {
+      readonly idempotencyKey: string;
+      readonly villaCode: string;
+      readonly guestName: string;
+      readonly guestEmail: string;
+      readonly checkIn: string;
+      readonly checkOut: string;
+      readonly depositVnd: number;
+    }): Promise<SuiteHoldApiResponse> => {
+      const result = await submitSuiteHoldLock(
+        apiMode,
+        params.idempotencyKey,
+        {
+          villaCode: params.villaCode,
+          guestName: params.guestName,
+          guestEmail: params.guestEmail,
+          checkIn: params.checkIn,
+          checkOut: params.checkOut,
+          depositVnd: params.depositVnd,
+        },
+        activeHolds,
+        idempotencyLedger,
+      );
+      setActiveHolds(result.nextActiveHolds);
+      setIdempotencyLedger(result.nextIdempotencyLedger);
+      return result.response;
+    },
+    [apiMode, activeHolds, idempotencyLedger],
+  );
+
+  const handlePrintDossier = useCallback(
+    (reservation: SavedReservation | null = null) => {
+      const targetRecord =
+        reservation ??
+        buildReservationRecord(
+          `AUR-${selectedVilla.code.replace('-', '')}`,
+          quote,
+          {
+            guestName: guestName.trim() || 'Aurelia VIP Guest',
+            guestEmail: guestEmail.trim() || 'concierge@aureliaphuquoc.vn',
+            guestPhone: '+84 297 388 9900',
+            arrivalTime: '14:00',
+            specialRequests: `Interior Staging: ${ambiancePreset} (+${formatResortMoney(stagingBom.totalVnd, currency, locale)})`,
+          },
+          new Date().toISOString(),
+          itinerarySlots,
+        );
+      setPrintReservation(targetRecord);
+      window.setTimeout(() => window.print(), 80);
+    },
+    [selectedVilla, quote, guestName, guestEmail, ambiancePreset, stagingBom, currency, locale, itinerarySlots],
+  );
+
+  const handleExportJsonDossier = useCallback(() => {
+    const micro = computeCoastalMicroclimate(selectedVilla, timeOfDayHours, season, seaBreeze);
+    const payload = {
+      dossierVersion: '6.0.0',
+      resort: 'Aurelia Phu Quoc Resort & Villas',
+      exportedAtIso: new Date().toISOString(),
+      apiMode,
+      currency,
+      villa: {
+        code: selectedVilla.code,
+        nameEn: selectedVilla.nameEn,
+        nameVi: selectedVilla.nameVi,
+        viewType: selectedVilla.viewType,
+        bedrooms: selectedVilla.bedrooms,
+        areaSqm: selectedVilla.areaSqm,
+        elevationM: selectedVilla.elevationM,
+        privacyIndex: selectedVilla.privacyIndex,
+        sunsetExposureScore: selectedVilla.sunsetExposureScore,
+      },
+      staging: {
+        preset: ambiancePreset,
+        bomDeltaVnd: stagingBom.totalVnd,
+        lines: stagingBom.lines,
+      },
+      microclimate: micro,
+      stay: {
+        checkIn,
+        checkOut,
+        nights: quote.nights,
+        adults,
+        children: childrenCount,
+        addOnIds: selectedAddOnIds,
+        promoCode: quote.promo.appliedCode,
+        grandTotalVnd: quote.grandTotalVnd + Math.round(stagingBom.totalVnd * 1.05 * 1.1),
+      },
+    };
+    triggerDownload(
+      `Aurelia-Phu-Quoc-${selectedVilla.code}-Dossier.json`,
+      JSON.stringify(payload, null, 2),
+      'application/json;charset=utf-8',
     );
-  }, [itinerarySlots, checkIn, guest.guestName, locale]);
+  }, [
+    selectedVilla,
+    timeOfDayHours,
+    season,
+    seaBreeze,
+    apiMode,
+    currency,
+    ambiancePreset,
+    stagingBom,
+    checkIn,
+    checkOut,
+    quote,
+    adults,
+    childrenCount,
+    selectedAddOnIds,
+  ]);
+
+  const handleExportMarkdownDossier = useCallback(() => {
+    const md = exportItineraryMarkdown(itinerarySlots, checkIn, guestName, locale);
+    const header =
+      `\uFEFF# Aurelia Phu Quoc Resort & Villas v6.0 — ${selectedVilla.code} Reservation Dossier\n\n` +
+      `- **Villa:** ${selectedVilla.code} — ${locale === 'vi' ? selectedVilla.nameVi : selectedVilla.nameEn} (${selectedVilla.areaSqm} m², +${selectedVilla.elevationM}m ASL)\n` +
+      `- **Stay:** ${checkIn} to ${checkOut} (${quote.nights} nights, ${adults} adults)\n` +
+      `- **Interior Staging:** ${ambiancePreset} (+${formatResortMoney(stagingBom.totalVnd, currency, locale)})\n` +
+      `- **All-In Tariff:** ${formatResortMoney(quote.grandTotalVnd + Math.round(stagingBom.totalVnd * 1.05 * 1.1), currency, locale)}\n\n---\n\n`;
+    triggerDownload(
+      `Aurelia-Phu-Quoc-${selectedVilla.code}-Dossier.md`,
+      header + md.replace(/^\uFEFF/, ''),
+      'text/markdown;charset=utf-8',
+    );
+  }, [
+    itinerarySlots,
+    checkIn,
+    checkOut,
+    guestName,
+    locale,
+    selectedVilla,
+    quote,
+    adults,
+    ambiancePreset,
+    stagingBom,
+    currency,
+  ]);
+
+  const handleDownloadIcs = useCallback(
+    (reservation: SavedReservation) => {
+      const ics = generateReservationIcs(reservation, locale);
+      triggerDownload(
+        `Aurelia-Phu-Quoc-${reservation.bookingCode}.ics`,
+        ics,
+        'text/calendar;charset=utf-8',
+      );
+    },
+    [locale],
+  );
 
   const handleMarkDepositPaid = useCallback(async (bookingCode: string) => {
     const updated = await updateReservationStatus(bookingCode, 'deposit_received');
     setReservations(updated);
-    const refreshed = updated.find((r) => r.bookingCode === bookingCode) ?? null;
-    setActivePassReservation(refreshed);
-    if (refreshed) {
-      setPrintReservation(refreshed);
-      setPrintMode('reservation');
-    }
+    setActivePassReservation(updated.find((r) => r.bookingCode === bookingCode) ?? null);
   }, []);
 
-  const handleCancelReservation = useCallback(async (bookingCode: string) => {
-    const updated = await updateReservationStatus(bookingCode, 'cancelled');
-    setReservations(updated);
-    setActivePassReservation((prev) =>
-      prev && prev.bookingCode === bookingCode
-        ? updated.find((r) => r.bookingCode === bookingCode) ?? null
-        : prev
-    );
-  }, []);
-
-  const activeReservationCount = reservations.filter((r) => r.status !== 'cancelled').length;
-
-  const villas3d = useMemo(
-    () =>
-      buildPhuQuocCoveVillas({
-        reservations,
-        lockedVillaIds: locked3dVillaIds,
-        rateOverridesVnd: quote.valid
-          ? { [selectedVillaId]: quote.averageNightlyVnd }
-          : undefined,
-      }),
-    [reservations, locked3dVillaIds, quote.valid, quote.averageNightlyVnd, selectedVillaId]
-  );
-
-  const handleCoveHourChange = useCallback((nextHour: number) => {
-    setCoveHour(nextHour);
-    if (nextHour < 16.5) {
-      setAmbiance('daylight');
-    } else if (nextHour < 18.5) {
-      setAmbiance('golden_hour');
-    } else {
-      setAmbiance('starlight');
-    }
-  }, []);
-
-  const handleReserveVillaLock = useCallback(
-    (villaId: string) => {
-      setLocked3dVillaIds((prev) => (prev.includes(villaId) ? prev : [...prev, villaId]));
-      handleSelectVilla(villaId, true);
-    },
-    [handleSelectVilla]
-  );
+  const legacyCurrency: Currency = currency === 'VND' ? 'VND' : 'USD';
+  const vaultCount =
+    reservations.filter((r) => r.status !== 'cancelled').length +
+    Object.keys(activeHolds).length;
 
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
@@ -584,234 +552,250 @@ export default function App() {
         locale={locale}
         currency={currency}
         theme={theme}
-        reservationCount={activeReservationCount}
-        itineraryCount={itinerarySlots.length}
+        apiMode={apiMode}
+        compareCount={comparisonVillaCodes.length}
+        vaultCount={vaultCount}
         onLocaleChange={setLocale}
         onCurrencyChange={setCurrency}
         onToggleTheme={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
+        onProbeLiveApi={() => void handleProbeLiveApi()}
+        onOpenCompareDrawer={() => setCompareDrawerOpen(true)}
         onOpenVaultDrawer={() => setVaultDrawerOpen(true)}
       />
 
       <main>
+        {/* PERSISTENT FULL-BLEED 3D HERO STAGE (NEVER UNMOUNTED!) */}
         <HeroSection
-          locale={locale}
-          currency={currency}
-          villas3d={villas3d}
-          selectedVillaId={selectedVillaId}
-          coveHour={coveHour}
-          seaBreeze={seaBreeze}
-          cameraPreset={cameraPreset}
-          checkIn={checkIn}
-          checkOut={checkOut}
-          adults={adults}
-          childrenCount={childrenCount}
-          quote={quote}
-          onCoveHourChange={handleCoveHourChange}
-          onSeaBreezeChange={setSeaBreeze}
-          onCameraPresetChange={setCameraPreset}
-          onSelectVilla={(id) => handleSelectVilla(id, false)}
-          onReserveVillaLock={handleReserveVillaLock}
-          onCheckInChange={(val) => handleDatesChange(val, checkOut)}
-          onCheckOutChange={(val) => setCheckOut(val)}
-          onAdultsChange={(val) => setAdults(val)}
-          onJumpToReserve={scrollToReserve}
+          state={studioState}
+          onSelectVilla={handleSelectVilla}
+          onHoverVilla={setHoveredVillaCode}
+          onChangeTime={setTimeOfDayHours}
+          onChangeCameraMode={setCameraMode}
+          onChangeSeaBreeze={setSeaBreeze}
+          onToggleCutaway={setCutawayActive}
+          onToggleSightlines={setShowSightlineLasers}
+          onChangeOverlayMode={setOverlayMode}
+          onToggleCompare={handleToggleCompare}
+          onOpenHoldModal={setHoldModalVillaCode}
+          onJumpToSection={handleJumpToSection}
         />
 
-        {/* Lazy-loaded Interactive Beachfront Estate Masterplan SVG & Golden-Hour Sun Scrubber */}
+        {/* STUDIO 01: Full 18-Villa 3D Inventory & Interactive Filter */}
         <Suspense
           fallback={
-            <SectionSkeleton
-              label={
-                locale === 'vi'
-                  ? 'Đang tải Bản Đồ Tương Tác Toàn Khu Bãi Kem...'
-                  : 'Loading Interactive Bai Kem Estate Masterplan...'
-              }
+            <StudioBandFallback
+              label={locale === 'vi' ? 'Đang tải 18 Biệt Thự 3D...' : 'Loading 18-Villa Spatial Inventory...'}
             />
           }
         >
-          <EstateMasterplanMap
+          <VillaInventoryMatrix
             locale={locale}
             currency={currency}
-            ambiance={ambiance}
-            selectedVillaId={selectedVillaId}
-            selectedAddOnIds={selectedAddOnIds}
-            reservations={reservations}
-            referenceDateIso={checkIn}
-            onSelectVillaForBooking={(id) => handleSelectVilla(id, true)}
-            onToggleAddOn={handleToggleAddOn}
-            onInspectBlueprint={(villa) => setBlueprintModalVilla(villa)}
+            selectedVillaCode={selectedVillaCode}
+            filter={inventoryFilter}
+            activeHolds={activeHolds}
+            comparisonCodes={comparisonVillaCodes}
+            onChangeFilter={setInventoryFilter}
+            onSelectVilla={handleSelectVilla}
+            onOpenCutawayForVilla={(code) => {
+              handleSelectVilla(code);
+              setCutawayActive(true);
+              setCameraMode('cutaway');
+              handleJumpToSection('sanctuary');
+            }}
+            onToggleCompare={handleToggleCompare}
+            onOpenHoldModal={setHoldModalVillaCode}
           />
         </Suspense>
 
+        {/* STUDIO 02: 2D/3D Villa CAD Floorplan + Measurement Ruler + Interior Staging + Sun Shadows */}
         <Suspense
           fallback={
-            <SectionSkeleton
-              label={locale === 'vi' ? 'Đang tải Bộ Sưu Tập Biệt Thự...' : 'Loading Signature Residences...'}
+            <StudioBandFallback
+              label={locale === 'vi' ? 'Đang tải Bản Vẽ CAD & Nội Thất...' : 'Loading Villa CAD & Staging Studio...'}
             />
           }
         >
-          <VillasSection
+          <VillaFloorplanStudio
             locale={locale}
             currency={currency}
-            checkIn={checkIn}
-            checkOut={checkOut}
-            selectedVillaId={selectedVillaId}
-            blueprintModalVilla={blueprintModalVilla}
-            onSelectVilla={(id) => handleSelectVilla(id, true)}
-            onOpenBlueprintModal={setBlueprintModalVilla}
+            selectedVillaCode={selectedVillaCode}
+            ambiancePreset={ambiancePreset}
+            activeRoomId={activeCadRoomId}
+            measurementPins={measurementPins}
+            timeOfDayHours={timeOfDayHours}
+            season={season}
+            onChangeAmbiance={setAmbiancePreset}
+            onSelectRoom={setActiveCadRoomId}
+            onAddMeasurementPin={(pin) => setMeasurementPins((prev) => [...prev.slice(-4), pin])}
+            onClearMeasurements={() => setMeasurementPins([])}
+            onChangeSeason={setSeason}
+            onLaunch3dCutaway={() => {
+              setCutawayActive(true);
+              setCameraMode('cutaway');
+              handleJumpToSection('sanctuary');
+            }}
           />
         </Suspense>
 
+        {/* STUDIO 03: Private Terrace POV + Microclimate / Tide / Wave & Acoustic Telemetry */}
         <Suspense
           fallback={
-            <SectionSkeleton
-              label={locale === 'vi' ? 'Đang tải Hành Trình Trải Nghiệm...' : 'Loading Coastal Rituals & Itinerary...'}
+            <StudioBandFallback
+              label={locale === 'vi' ? 'Đang tải Trạm Vi Khí Hậu & Thủy Triều...' : 'Loading Coastal Tide & Microclimate Lab...'}
             />
           }
         >
-          <ExperiencesSection
+          <TerraceMicroclimateLab
             locale={locale}
-            currency={currency}
-            checkIn={checkIn}
-            stayNights={Math.max(2, quote.nights || 3)}
-            selectedAddOnIds={selectedAddOnIds}
-            quoteGrandTotalVnd={quote.grandTotalVnd}
-            itinerarySlots={itinerarySlots}
-            onToggleAddOn={handleToggleAddOn}
-            onAddItinerarySlot={handleAddItinerarySlot}
-            onRemoveItinerarySlot={handleRemoveItinerarySlot}
-            onMoveItinerarySlotDay={handleMoveItinerarySlotDay}
-            onToggleBespokeExperience={handleToggleBespokeExperience}
-            onResetItinerarySample={handleResetItinerarySample}
-            onExportItineraryMarkdown={handleExportItineraryMarkdown}
-            onPrintDossier={() => handlePrintPdf(reservations[0] ?? null)}
+            selectedVillaCode={selectedVillaCode}
+            timeOfDayHours={timeOfDayHours}
+            season={season}
+            seaBreeze={seaBreeze}
+            showSightlineLasers={showSightlineLasers}
+            activeLandmarkId={activeLandmarkId}
+            onToggleSightlines={setShowSightlineLasers}
+            onSelectLandmark={setActiveLandmarkId}
+            onChangeSeaBreeze={setSeaBreeze}
+            onChangeTime={setTimeOfDayHours}
+            onEnterTerracePov={() => {
+              setCutawayActive(false);
+              setCameraMode('terrace-pov');
+              handleJumpToSection('sanctuary');
+            }}
           />
         </Suspense>
 
-        {/* Lazy-loaded Dynamic RevPAR & Direct-vs-OTA Yield Studio */}
+        {/* STUDIO 04: Dynamic Multi-Season ADR, 4-Currency Taxes, Bespoke Itinerary & Branded A4 Dossier */}
         <Suspense
           fallback={
-            <SectionSkeleton
-              label={
-                locale === 'vi'
-                  ? 'Đang tải Phòng Quản Trị Doanh Thu RevPAR...'
-                  : 'Loading RevPAR Yield Studio...'
-              }
+            <StudioBandFallback
+              label={locale === 'vi' ? 'Đang tải Công Cụ Báo Giá & Hành Trình...' : 'Loading Tariff & Itinerary Studio...'}
             />
           }
         >
-          <YieldRevenueStudio
+          <TariffItineraryStudio
             locale={locale}
             currency={currency}
-            startIso={todayIso}
-            selectedVillaId={selectedVillaId}
-          />
-        </Suspense>
-
-        {/* Lazy-loaded Multi-Villa MICE & Wedding Retreat Planner */}
-        <Suspense
-          fallback={
-            <SectionSkeleton
-              label={
-                locale === 'vi'
-                  ? 'Đang tải Hệ Thống Hoạch Định Sự Kiện MICE & Tiệc Cưới...'
-                  : 'Loading MICE & Wedding Retreat Planner...'
-              }
-            />
-          }
-        >
-          <MiceWeddingPlanner
-            locale={locale}
-            currency={currency}
-            plannerInput={retreatInput}
-            proposal={retreatProposal}
-            onChangeInput={(patch) => setRetreatInput((prev) => ({ ...prev, ...patch }))}
-            onExportMarkdown={handleExportRetreatMarkdown}
-            onPrintA4Proposal={handlePrintRetreatProposal}
-          />
-        </Suspense>
-
-        <Suspense
-          fallback={
-            <SectionSkeleton
-              label={locale === 'vi' ? 'Đang tải Công Cụ Đặt Biệt Thự Trực Tiếp...' : 'Loading Direct Reservation Engine...'}
-            />
-          }
-        >
-          <BookingSection
-            locale={locale}
-            currency={currency}
-            selectedVillaId={selectedVillaId}
-            availability={availability}
+            selectedVillaCode={selectedVillaCode}
+            ambiancePreset={ambiancePreset}
             checkIn={checkIn}
             checkOut={checkOut}
             adults={adults}
             childrenCount={childrenCount}
             selectedAddOnIds={selectedAddOnIds}
-            appliedPromoCode={appliedPromoCode}
-            guest={guest}
-            quote={quote}
-            onSelectVilla={(id) => handleSelectVilla(id, false)}
-            onDatesChange={handleDatesChange}
-            onOccupancyChange={(nextAdults, nextChildren) => {
-              setAdults(nextAdults);
-              setChildrenCount(nextChildren);
+            promoCode={promoCode}
+            guestName={guestName}
+            guestEmail={guestEmail}
+            onCurrencyChange={setCurrency}
+            onDatesChange={(nextIn, nextOut) => {
+              setCheckIn(nextIn);
+              setCheckOut(nextOut > nextIn ? nextOut : addDaysIso(nextIn, 3));
             }}
-            onToggleAddOn={handleToggleAddOn}
-            onPromoChange={setAppliedPromoCode}
-            onGuestChange={handleGuestChange}
-            onConfirmReservation={() => void handleConfirmReservation()}
+            onOccupancyChange={(a, c) => {
+              setAdults(a);
+              setChildrenCount(c);
+            }}
+            onToggleAddOn={(id) =>
+              setSelectedAddOnIds((prev) =>
+                prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+              )
+            }
+            onPromoChange={setPromoCode}
+            onGuestChange={(patch) => {
+              if (patch.guestName !== undefined) setGuestName(patch.guestName);
+              if (patch.guestEmail !== undefined) setGuestEmail(patch.guestEmail);
+            }}
+            onOpenHoldModal={setHoldModalVillaCode}
+            onPrintDossier={() => handlePrintDossier(null)}
+            onExportJson={handleExportJsonDossier}
+            onExportMarkdown={handleExportMarkdownDossier}
           />
         </Suspense>
 
-        <Suspense fallback={null}>
-          <ReservationsSection
+        {/* Institutional 30-Day RevPAR & Direct-vs-OTA Yield Optimizer */}
+        <Suspense
+          fallback={
+            <StudioBandFallback
+              label={locale === 'vi' ? 'Đang tải Phòng Doanh Thu RevPAR...' : 'Loading RevPAR Yield Studio...'}
+            />
+          }
+        >
+          <YieldRevenueStudio
             locale={locale}
-            currency={currency}
-            reservations={reservations}
-            onOpenPass={(res) => {
-              setActivePassReservation(res);
-              setPrintReservation(res);
-              setPrintMode('reservation');
-            }}
-            onDownloadIcs={handleDownloadIcs}
-            onCancelReservation={(code) => void handleCancelReservation(code)}
+            currency={legacyCurrency}
+            startIso={todayIso}
+            selectedVillaId={selectedVilla.categoryId}
           />
         </Suspense>
       </main>
 
       <Footer locale={locale} />
 
-      <StudioShortcutLegend
-        locale={locale}
-        open={shortcutHelpOpen}
-        onToggle={() => setShortcutHelpOpen((prev) => !prev)}
-        onClose={() => setShortcutHelpOpen(false)}
-        items={AURELIA_SHORTCUT_ITEMS}
-      />
+      {shortcutHelpOpen && (
+        <StudioShortcutLegend
+          locale={locale}
+          open={shortcutHelpOpen}
+          onToggle={() => setShortcutHelpOpen((prev) => !prev)}
+          onClose={() => setShortcutHelpOpen(false)}
+          items={SHORTCUT_ITEMS}
+        />
+      )}
 
-      {/* Lazy-loaded Reservation Checkout & VIP Pass Modal */}
-      {activePassReservation && (
+      {/* STUDIO 05: 3-Villa Side-by-Side Comparator Slide-Over Drawer */}
+      {compareDrawerOpen && (
         <Suspense fallback={null}>
-          <ReservationCheckoutModal
-            reservation={activePassReservation}
+          <VillaComparisonDrawer
+            open={compareDrawerOpen}
             locale={locale}
             currency={currency}
-            onClose={() => setActivePassReservation(null)}
-            onDownloadIcs={handleDownloadIcs}
-            onPrintPdf={handlePrintPdf}
-            onMarkDepositPaid={(code) => void handleMarkDepositPaid(code)}
+            comparisonCodes={comparisonVillaCodes}
+            highlightCompareIn3D={highlightCompareIn3D}
+            activeHolds={activeHolds}
+            ambiancePreset={ambiancePreset}
+            timeOfDayHours={timeOfDayHours}
+            season={season}
+            seaBreeze={seaBreeze}
+            onClose={() => setCompareDrawerOpen(false)}
+            onTogglePinIn3D={() => setHighlightCompareIn3D((prev) => !prev)}
+            onRemoveCode={(code) =>
+              setComparisonVillaCodes((prev) => prev.filter((c) => c !== code))
+            }
+            onSelectVilla={(code) => {
+              handleSelectVilla(code);
+              handleJumpToSection('sanctuary');
+            }}
+            onOpenHoldModal={setHoldModalVillaCode}
           />
         </Suspense>
       )}
 
-      {/* Lazy-loaded Concierge Guest Vault Drawer */}
+      {/* STUDIO 06: Live 72h Suite Hold Lock Modal (HTTP 201 / 200 Replay / 409 Conflict Parity) */}
+      {holdModalVillaCode && (
+        <Suspense fallback={null}>
+          <SuiteHoldModal
+            villaCode={holdModalVillaCode}
+            locale={locale}
+            currency={currency}
+            apiMode={apiMode}
+            checkIn={checkIn}
+            checkOut={checkOut}
+            defaultDepositVnd={quote.depositVnd}
+            defaultGuestName={guestName}
+            defaultGuestEmail={guestEmail}
+            onClose={() => setHoldModalVillaCode(null)}
+            onSubmitHold={handleSubmitHold}
+          />
+        </Suspense>
+      )}
+
+      {/* Concierge Vault Slide-Over Drawer */}
       {vaultDrawerOpen && (
         <Suspense fallback={null}>
           <ConciergeVaultDrawer
             open={vaultDrawerOpen}
             locale={locale}
-            currency={currency}
+            currency={legacyCurrency}
             checkIn={checkIn}
             stayNights={Math.max(2, quote.nights || 3)}
             reservations={reservations}
@@ -819,32 +803,47 @@ export default function App() {
             quote={quote}
             onClose={() => setVaultDrawerOpen(false)}
             onOpenPass={(res) => {
+              setVaultDrawerOpen(false);
               setActivePassReservation(res);
               setPrintReservation(res);
-              setPrintMode('reservation');
             }}
             onDownloadIcs={handleDownloadIcs}
-            onPrintDossier={handlePrintPdf}
-            onExportItineraryMarkdown={handleExportItineraryMarkdown}
-            onJumpToReserve={scrollToReserve}
+            onPrintDossier={(res) => {
+              setVaultDrawerOpen(false);
+              handlePrintDossier(res);
+            }}
+            onExportItineraryMarkdown={handleExportMarkdownDossier}
+            onJumpToReserve={() => {
+              setVaultDrawerOpen(false);
+              handleJumpToSection('tariff-itinerary');
+            }}
           />
         </Suspense>
       )}
 
-      <Suspense fallback={null}>
-        {printMode === 'retreat' ? (
-          <PrintRetreatProposalSheet
-            proposal={printRetreatProposal ?? retreatProposal}
+      {activePassReservation && (
+        <Suspense fallback={null}>
+          <ReservationCheckoutModal
+            reservation={activePassReservation}
             locale={locale}
+            currency={legacyCurrency}
+            onClose={() => setActivePassReservation(null)}
+            onMarkDepositPaid={(code) => void handleMarkDepositPaid(code)}
+            onDownloadIcs={handleDownloadIcs}
+            onPrintPdf={(res) => handlePrintDossier(res)}
           />
-        ) : (
+        </Suspense>
+      )}
+
+      {printReservation && (
+        <Suspense fallback={null}>
           <PrintFolioSheet
-            reservation={printReservation ?? activePassReservation ?? reservations[0] ?? null}
+            reservation={printReservation}
             liveItinerarySlots={itinerarySlots}
             locale={locale}
           />
-        )}
-      </Suspense>
+        </Suspense>
+      )}
     </div>
   );
 }

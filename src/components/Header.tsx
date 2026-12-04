@@ -1,156 +1,169 @@
 import { useState } from 'react';
-import type { Currency, Locale, ThemeMode } from '../engines/catalog';
-import { getCopy } from '../i18n/copy';
+import type { Locale, ThemeMode } from '../engines/catalog';
+import { CURRENCY_CODES } from '../engines/currencyEngine';
+import type { ApiConnectionMode, CurrencyCode } from '../types/resortContract';
 import { CloseIcon, CrestIcon, MenuIcon, MoonIcon, SunIcon } from './Icons';
 
 interface HeaderProps {
-  locale: Locale;
-  currency: Currency;
-  theme: ThemeMode;
-  reservationCount: number;
-  itineraryCount: number;
-  onLocaleChange: (locale: Locale) => void;
-  onCurrencyChange: (currency: Currency) => void;
-  onToggleTheme: () => void;
-  onOpenVaultDrawer: () => void;
+  readonly locale: Locale;
+  readonly currency: CurrencyCode;
+  readonly theme: ThemeMode;
+  readonly apiMode: ApiConnectionMode;
+  readonly compareCount: number;
+  readonly vaultCount: number;
+  readonly onLocaleChange: (locale: Locale) => void;
+  readonly onCurrencyChange: (currency: CurrencyCode) => void;
+  readonly onToggleTheme: () => void;
+  readonly onProbeLiveApi: () => void;
+  readonly onOpenCompareDrawer: () => void;
+  readonly onOpenVaultDrawer: () => void;
 }
 
 export function Header({
   locale,
   currency,
   theme,
-  reservationCount,
-  itineraryCount,
+  apiMode,
+  compareCount,
+  vaultCount,
   onLocaleChange,
   onCurrencyChange,
   onToggleTheme,
+  onProbeLiveApi,
+  onOpenCompareDrawer,
   onOpenVaultDrawer,
 }: HeaderProps) {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const copy = getCopy(locale);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const isVi = locale === 'vi';
 
   const navItems = [
-    { href: '#sanctuary', label: copy.nav.sanctuary },
-    { href: '#masterplan', label: copy.nav.masterplan },
-    { href: '#villas', label: copy.nav.villas },
-    { href: '#experiences', label: copy.nav.experiences },
-    { href: '#yield-studio', label: copy.nav.yield },
-    { href: '#retreats', label: copy.nav.retreats },
-    { href: '#reserve', label: copy.nav.reserve },
+    { href: '#inventory-18', label: isVi ? '18 Biệt Thự' : '18 Villas' },
+    { href: '#cad-staging', label: isVi ? 'CAD & Nội Thất' : 'CAD & Staging' },
+    { href: '#terrace-microclimate', label: isVi ? 'Hiên POV & Thủy Triều' : 'Terrace & Tide' },
+    { href: '#tariff-itinerary', label: isVi ? 'Giá & Hành Trình' : 'Tariff & Itinerary' },
+    { href: '#yield-studio', label: 'RevPAR' },
   ];
 
   return (
     <header
-      className="no-print sticky top-0 z-40 border-b hairline-rule backdrop-blur-md transition-colors"
-      style={{
-        backgroundColor: 'color-mix(in srgb, var(--bg-canvas) 88%, transparent)',
-      }}
+      className="no-print sticky top-0 z-40 h-[54px] border-b border-white/12 bg-[#0B1622]/96 text-[#FAF7F2] backdrop-blur-md"
+      data-testid="aurelia-masthead"
     >
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
-        <a
-          href="#sanctuary"
-          className="group flex shrink-0 items-center gap-2.5 focus:outline-none"
-          aria-label="Aurelia Phu Quoc Resort & Villas"
-        >
-          <CrestIcon className="h-9 w-9 shrink-0 text-[var(--ink-primary)] transition-transform duration-300 group-hover:scale-105" />
-          <div className="leading-tight">
-            <div className="flex items-center gap-2">
-              <span className="font-display text-xl font-semibold tracking-[0.18em] text-[var(--ink-primary)] sm:text-2xl">
-                AURELIA
-              </span>
-              <span
-                data-testid="version-badge"
-                className="font-mono-num rounded-full border px-1.5 py-0.5 text-[9px] font-semibold tracking-[0.08em] text-[var(--accent-terracotta)]"
-                style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--bg-elevated)' }}
-              >
-                v5.0
-              </span>
+      <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-2 px-3 sm:px-5">
+        {/* Brand Crest + API Mode Badge */}
+        <div className="flex min-w-0 items-center gap-2.5">
+          <a
+            href="#sanctuary"
+            className="group flex shrink-0 items-center gap-2 focus:outline-none"
+            aria-label="Aurelia Phu Quoc Resort & Villas v6.0"
+          >
+            <CrestIcon className="h-7 w-7 shrink-0 text-[#E4BD6F]" />
+            <div className="leading-none">
+              <div className="flex items-center gap-1.5">
+                <span className="font-display text-base font-semibold tracking-[0.18em] text-[#FAF7F2] sm:text-lg">
+                  AURELIA
+                </span>
+                <span
+                  data-testid="version-badge"
+                  className="font-mono-num rounded-sm border border-[#E4BD6F]/45 bg-[#E4BD6F]/15 px-1 py-0.5 text-[8.5px] font-bold tracking-[0.08em] text-[#E4BD6F]"
+                >
+                  v6.0
+                </span>
+              </div>
+              <div className="hidden text-[8.5px] font-medium tracking-[0.16em] text-[#94A3B8] uppercase sm:block">
+                {isVi ? 'PHÚ QUỐC · BÃI KEM' : 'PHU QUOC · BAI KEM'}
+              </div>
             </div>
-            <div className="max-w-[160px] truncate text-[9px] font-medium tracking-[0.15em] text-[var(--ink-muted)] uppercase sm:max-w-none">
-              {copy.brandSub}
-            </div>
-          </div>
-        </a>
+          </a>
 
-        <nav className="hidden items-center gap-3 xl:flex xl:gap-4" aria-label="Primary">
+          <button
+            type="button"
+            onClick={onProbeLiveApi}
+            data-testid="api-mode-badge"
+            title={
+              isVi
+                ? 'Nhấn để kiểm tra kết nối trực tiếp .NET 10 API (/health)'
+                : 'Click to probe live .NET 10 PMS API (/health)'
+            }
+            className="font-mono-num hidden cursor-pointer items-center gap-1.5 rounded-sm border px-2 py-0.5 text-[9px] font-semibold tracking-[0.12em] uppercase transition-colors hover:border-[#E4BD6F] md:inline-flex"
+            style={{
+              borderColor:
+                apiMode === 'live' ? 'rgba(52, 211, 153, 0.55)' : 'rgba(228, 189, 111, 0.35)',
+              backgroundColor:
+                apiMode === 'live' ? 'rgba(16, 185, 129, 0.16)' : 'rgba(255, 255, 255, 0.05)',
+              color: apiMode === 'live' ? '#6EE7B7' : '#E4BD6F',
+            }}
+          >
+            <span
+              className="h-1.5 w-1.5 rounded-full"
+              style={{ backgroundColor: apiMode === 'live' ? '#34D399' : '#E4BD6F' }}
+            />
+            <span>{apiMode === 'live' ? 'LIVE API' : 'DETERMINISTIC TWIN'}</span>
+          </button>
+        </div>
+
+        {/* Primary Studio Links */}
+        <nav className="hidden items-center gap-4 xl:flex" aria-label="Primary studios">
           {navItems.map((item) => (
             <a
               key={item.href}
               href={item.href}
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11px] font-medium tracking-[0.07em] text-[var(--ink-secondary)] uppercase transition-colors hover:text-[var(--accent-terracotta)]"
+              className="whitespace-nowrap text-[10.5px] font-semibold tracking-[0.12em] text-[#CBD5E1] uppercase transition-colors hover:text-[#E4BD6F]"
             >
-              <span>{item.label}</span>
+              {item.label}
             </a>
           ))}
-          <button
-            type="button"
-            onClick={onOpenVaultDrawer}
-            data-testid="open-vault-drawer-btn"
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-[11px] font-medium tracking-[0.07em] text-[var(--ink-secondary)] uppercase transition-colors hover:text-[var(--accent-terracotta)]"
-          >
-            <span>{copy.nav.myPass}</span>
-            <span className="font-mono-num inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent-sage)] px-1 text-[10px] font-semibold text-[#faf7f2]">
-              {reservationCount + itineraryCount}
-            </span>
-          </button>
         </nav>
 
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          {/* Locale Switch */}
+        {/* Right Controls: 4-Currency, EN/VI, Theme, Compare 3/3, Vault */}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {/* 4-Currency Switcher (VND / USD / EUR / SGD) */}
           <div
-            className="inline-flex rounded-full border p-0.5 text-[11px] font-semibold"
-            style={{
-              borderColor: 'var(--border-hairline)',
-              backgroundColor: 'var(--bg-elevated)',
-            }}
+            className="hidden items-center rounded-sm border border-white/15 bg-white/5 p-0.5 sm:inline-flex"
             role="group"
-            aria-label="Language"
+            aria-label="Currency"
           >
-            {(['vi', 'en'] as const).map((lang) => {
-              const active = locale === lang;
+            {CURRENCY_CODES.map((code) => {
+              const active = currency === code;
               return (
                 <button
-                  key={lang}
+                  key={code}
                   type="button"
-                  onClick={() => onLocaleChange(lang)}
-                  data-testid={`lang-${lang}`}
-                  className="cursor-pointer rounded-full px-2 py-1 tracking-wider uppercase transition-colors"
+                  data-testid={`currency-${code}`}
+                  onClick={() => onCurrencyChange(code)}
+                  className="font-mono-num cursor-pointer rounded-sm px-1.5 py-0.5 text-[9.5px] font-semibold tracking-[0.06em] transition-colors"
                   style={{
-                    backgroundColor: active ? 'var(--ink-primary)' : 'transparent',
-                    color: active ? 'var(--bg-canvas)' : 'var(--ink-secondary)',
+                    backgroundColor: active ? '#E4BD6F' : 'transparent',
+                    color: active ? '#0B1622' : '#CBD5E1',
                   }}
                 >
-                  {lang}
+                  {code}
                 </button>
               );
             })}
           </div>
 
-          {/* Currency Switch */}
+          {/* Bilingual EN / VI Switch */}
           <div
-            className="hidden rounded-full border p-0.5 text-[11px] font-semibold sm:inline-flex"
-            style={{
-              borderColor: 'var(--border-hairline)',
-              backgroundColor: 'var(--bg-elevated)',
-            }}
+            className="inline-flex items-center rounded-sm border border-white/15 bg-white/5 p-0.5"
             role="group"
-            aria-label="Currency"
+            aria-label="Language"
           >
-            {(['VND', 'USD'] as const).map((curr) => {
-              const active = currency === curr;
+            {(['en', 'vi'] as const).map((lang) => {
+              const active = locale === lang;
               return (
                 <button
-                  key={curr}
+                  key={lang}
                   type="button"
-                  onClick={() => onCurrencyChange(curr)}
-                  data-testid={`currency-${curr}`}
-                  className="cursor-pointer rounded-full px-2 py-1 tracking-wider transition-colors"
+                  data-testid={`lang-${lang}`}
+                  onClick={() => onLocaleChange(lang)}
+                  className="font-mono-num cursor-pointer rounded-sm px-1.5 py-0.5 text-[9.5px] font-bold uppercase transition-colors"
                   style={{
-                    backgroundColor: active ? 'var(--accent-sage)' : 'transparent',
-                    color: active ? '#faf7f2' : 'var(--ink-secondary)',
+                    backgroundColor: active ? '#FAF7F2' : 'transparent',
+                    color: active ? '#0B1622' : '#CBD5E1',
                   }}
                 >
-                  {curr === 'VND' ? 'VNĐ' : 'USD'}
+                  {lang}
                 </button>
               );
             })}
@@ -162,117 +175,92 @@ export function Header({
             onClick={onToggleTheme}
             data-testid="theme-toggle"
             aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
-            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border transition-colors hover:border-[var(--accent-terracotta)]"
-            style={{
-              borderColor: 'var(--border-hairline)',
-              backgroundColor: 'var(--bg-elevated)',
-              color: 'var(--ink-primary)',
-            }}
+            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-sm border border-white/15 bg-white/5 text-[#FAF7F2] transition-colors hover:border-[#E4BD6F]"
           >
-            {theme === 'light' ? <MoonIcon className="h-4 w-4" /> : <SunIcon className="h-4 w-4" />}
+            {theme === 'light' ? <MoonIcon className="h-3.5 w-3.5" /> : <SunIcon className="h-3.5 w-3.5" />}
           </button>
 
-          {/* Desktop Primary CTA */}
-          <a
-            href="#reserve"
-            className="btn-terracotta hidden shrink-0 items-center whitespace-nowrap rounded-full px-4 py-2 text-[11px] font-semibold tracking-[0.08em] uppercase md:inline-flex"
+          {/* 3-Villa Comparator Drawer Button */}
+          <button
+            type="button"
+            onClick={onOpenCompareDrawer}
+            data-testid="open-compare-drawer-btn"
+            className="font-mono-num hidden cursor-pointer items-center gap-1 rounded-sm border border-[#E4BD6F]/45 bg-[#E4BD6F]/12 px-2 py-1 text-[10px] font-semibold text-[#E4BD6F] transition-colors hover:bg-[#E4BD6F]/25 md:inline-flex"
           >
-            {copy.nav.cta}
-          </a>
+            <span>{isVi ? 'SO SÁNH' : 'COMPARE'}</span>
+            <span className="rounded-sm bg-[#E4BD6F] px-1 text-[9px] font-bold text-[#0B1622]">
+              {compareCount}/3
+            </span>
+          </button>
+
+          {/* Concierge Vault Button */}
+          <button
+            type="button"
+            onClick={onOpenVaultDrawer}
+            data-testid="open-vault-drawer-btn"
+            className="font-mono-num inline-flex cursor-pointer items-center gap-1 rounded-sm border border-white/20 bg-white/8 px-2 py-1 text-[10px] font-semibold text-[#FAF7F2] transition-colors hover:border-[#E4BD6F]"
+          >
+            <span className="hidden sm:inline">{isVi ? 'KHO VIP' : 'VAULT'}</span>
+            <span className="rounded-sm bg-[#34D399]/25 px-1 text-[9.5px] font-bold text-[#6EE7B7]">
+              {vaultCount}
+            </span>
+          </button>
 
           {/* Mobile Drawer Trigger */}
           <button
             type="button"
-            onClick={() => setMobileMenuOpen((prev) => !prev)}
-            aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            aria-expanded={mobileMenuOpen}
-            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border xl:hidden"
-            style={{
-              borderColor: 'var(--border-hairline)',
-              backgroundColor: 'var(--bg-elevated)',
-              color: 'var(--ink-primary)',
-            }}
+            onClick={() => setMobileOpen((prev) => !prev)}
+            aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-sm border border-white/20 bg-white/8 text-[#FAF7F2] xl:hidden"
           >
-            {mobileMenuOpen ? <CloseIcon className="h-4 w-4" /> : <MenuIcon className="h-4 w-4" />}
+            {mobileOpen ? <CloseIcon className="h-4 w-4" /> : <MenuIcon className="h-4 w-4" />}
           </button>
         </div>
       </div>
 
-      {/* Mobile Navigation Drawer */}
-      {mobileMenuOpen && (
-        <div
-          className="border-t px-4 py-4 xl:hidden"
-          style={{
-            borderColor: 'var(--border-hairline)',
-            backgroundColor: 'var(--bg-surface)',
-          }}
-        >
-          <div className="flex flex-col gap-3">
+      {/* Responsive Mobile Menu */}
+      {mobileOpen && (
+        <div className="border-b border-white/15 bg-[#0B1622] px-4 py-3 text-[#FAF7F2] shadow-2xl xl:hidden">
+          <div className="flex flex-col gap-2">
             {navItems.map((item) => (
               <a
                 key={item.href}
                 href={item.href}
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center justify-between border-b pb-2.5 text-sm font-medium text-[var(--ink-primary)]"
-                style={{ borderColor: 'var(--border-hairline)' }}
+                onClick={() => setMobileOpen(false)}
+                className="border-b border-white/10 py-1.5 text-xs font-semibold tracking-[0.1em] uppercase"
               >
-                <span>{item.label}</span>
+                {item.label}
               </a>
             ))}
-            <button
-              type="button"
-              onClick={() => {
-                setMobileMenuOpen(false);
-                onOpenVaultDrawer();
-              }}
-              data-testid="mobile-open-vault-drawer-btn"
-              className="flex cursor-pointer items-center justify-between border-b pb-2.5 text-left text-sm font-medium text-[var(--ink-primary)]"
-              style={{ borderColor: 'var(--border-hairline)' }}
-            >
-              <span>{copy.nav.myPass}</span>
-              <span className="font-mono-num rounded-full bg-[var(--accent-sage)] px-2 py-0.5 text-xs font-semibold text-[#faf7f2]">
-                {reservationCount + itineraryCount}
-              </span>
-            </button>
-
-            <div className="flex items-center justify-between pt-1">
-              <span className="text-xs font-medium tracking-wider text-[var(--ink-muted)] uppercase">
-                {locale === 'vi' ? 'Tiền tệ' : 'Currency'}
-              </span>
-              <div
-                className="inline-flex rounded-full border p-0.5 text-xs font-semibold"
-                style={{
-                  borderColor: 'var(--border-hairline)',
-                  backgroundColor: 'var(--bg-elevated)',
-                }}
-              >
-                {(['VND', 'USD'] as const).map((curr) => {
-                  const active = currency === curr;
-                  return (
-                    <button
-                      key={curr}
-                      type="button"
-                      onClick={() => onCurrencyChange(curr)}
-                      className="cursor-pointer rounded-full px-3 py-1 transition-colors"
-                      style={{
-                        backgroundColor: active ? 'var(--accent-sage)' : 'transparent',
-                        color: active ? '#faf7f2' : 'var(--ink-secondary)',
-                      }}
-                    >
-                      {curr === 'VND' ? 'VNĐ' : 'USD'}
-                    </button>
-                  );
-                })}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+              <div className="flex items-center gap-1">
+                {CURRENCY_CODES.map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => onCurrencyChange(code)}
+                    className="font-mono-num cursor-pointer rounded-sm border px-2 py-1 text-[10px] font-semibold"
+                    style={{
+                      borderColor: currency === code ? '#E4BD6F' : 'rgba(255,255,255,0.2)',
+                      backgroundColor: currency === code ? '#E4BD6F' : 'transparent',
+                      color: currency === code ? '#0B1622' : '#E2E8F0',
+                    }}
+                  >
+                    {code}
+                  </button>
+                ))}
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  onOpenCompareDrawer();
+                }}
+                className="font-mono-num cursor-pointer rounded-sm bg-[#E4BD6F] px-2.5 py-1 text-[10px] font-bold text-[#0B1622] uppercase"
+              >
+                {isVi ? `So Sánh (${compareCount}/3)` : `Compare (${compareCount}/3)`}
+              </button>
             </div>
-
-            <a
-              href="#reserve"
-              onClick={() => setMobileMenuOpen(false)}
-              className="btn-terracotta mt-1 inline-flex w-full items-center justify-center rounded-full px-4 py-2.5 text-xs font-semibold tracking-[0.12em] uppercase"
-            >
-              {copy.nav.cta}
-            </a>
           </div>
         </div>
       )}

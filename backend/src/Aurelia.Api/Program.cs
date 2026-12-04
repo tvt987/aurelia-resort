@@ -33,6 +33,7 @@ builder.Services.AddSingleton<RevParYieldAnalyzer>();
 builder.Services.AddSingleton<VillaReservationConflictGuard>();
 builder.Services.AddSingleton<EstateMasterplanService>();
 builder.Services.AddSingleton<RateRulesOptimizerEngine>();
+builder.Services.AddSingleton<SuiteHold72hLocker>();
 
 var app = builder.Build();
 
@@ -238,12 +239,100 @@ app.MapPost("/api/v1/pricing/rate-rules", (RateRulesEvaluationRequest request, R
     return Results.Ok(engine.Evaluate(request));
 });
 
+// GET /api/v1/villas/inventory-18 (Wave 11 18-Villa Spatial Registry)
+app.MapGet("/api/v1/villas/inventory-18", () => Results.Ok(new
+{
+    resort = "Aurelia Phu Quoc Resort & Villas v6.0",
+    totalVillas = CoastalSpatialEngine.Villas18.Count,
+    currencies = CoastalSpatialEngine.FxVndPerUnit,
+    villas = CoastalSpatialEngine.Villas18
+}));
+
+// GET /api/v1/microclimate/{villaCode}?hour=17.25&season=vernal&breeze=calm
+app.MapGet("/api/v1/microclimate/{villaCode}", (string villaCode, double? hour, string? season, string? breeze) =>
+{
+    var villa = CoastalSpatialEngine.FindVilla18(villaCode);
+    if (villa is null)
+    {
+        return Results.Problem(
+            title: "Villa not found",
+            detail: $"Villa '{villaCode}' was not found in the 18-villa registry.",
+            statusCode: StatusCodes.Status404NotFound);
+    }
+
+    var result = CoastalSpatialEngine.ComputeCoastalMicroclimate(
+        villa,
+        hour ?? 17.25,
+        season ?? "vernal",
+        breeze ?? "calm");
+    return Results.Ok(result);
+});
+
+// GET /api/v1/holds (active 72h suite holds)
+app.MapGet("/api/v1/holds", (SuiteHold72hLocker locker) => Results.Ok(new
+{
+    activeCount = locker.ListActiveHolds().Count,
+    holds = locker.ListActiveHolds()
+}));
+
+// POST /api/v1/holds (72h Suite Hold Lock: 201 Created, 200 OK replay, 409 Conflict overlap/mismatch)
+app.MapPost("/api/v1/holds", (
+    HttpContext httpContext,
+    SuiteHoldRequest request,
+    SuiteHold72hLocker locker) =>
+{
+    var idempotencyKey = httpContext.Request.Headers["Idempotency-Key"].FirstOrDefault();
+    var outcome = locker.TryAcquireHold(request, idempotencyKey);
+
+    return outcome.Kind switch
+    {
+        SuiteHoldOutcomeKind.Created when outcome.Hold is not null =>
+            Results.Created($"/api/v1/holds/{outcome.Hold.HoldId}", outcome.Hold),
+
+        SuiteHoldOutcomeKind.IdempotentReplay when outcome.Hold is not null =>
+            ReplayHoldOk(httpContext, outcome.Hold),
+
+        SuiteHoldOutcomeKind.ConflictOverlap or SuiteHoldOutcomeKind.ConflictVipReserved or SuiteHoldOutcomeKind.ConflictIdempotencyMismatch =>
+            Results.Problem(
+                title: "Suite 72h hold conflict",
+                detail: outcome.ErrorDetail,
+                statusCode: StatusCodes.Status409Conflict,
+                extensions: new Dictionary<string, object?>
+                {
+                    ["errorCode"] = outcome.ErrorCode,
+                    ["conflictingHoldId"] = outcome.ConflictingHoldId
+                }),
+
+        SuiteHoldOutcomeKind.NotFound =>
+            Results.Problem(
+                title: "Villa not found",
+                detail: outcome.ErrorDetail,
+                statusCode: StatusCodes.Status404NotFound),
+
+        _ =>
+            Results.Problem(
+                title: "Invalid suite hold request",
+                detail: outcome.ErrorDetail ?? "Invalid suite hold request.",
+                statusCode: StatusCodes.Status400BadRequest,
+                extensions: new Dictionary<string, object?>
+                {
+                    ["errorCode"] = outcome.ErrorCode ?? "INVALID_HOLD_REQUEST"
+                })
+    };
+});
+
 app.Run();
 
 static IResult ReplayOk(HttpContext context, ReservationRecord reservation)
 {
     context.Response.Headers["Idempotency-Replayed"] = "true";
     return Results.Ok(reservation);
+}
+
+static IResult ReplayHoldOk(HttpContext context, SuiteHoldRecord hold)
+{
+    context.Response.Headers["Idempotency-Replayed"] = "true";
+    return Results.Ok(hold);
 }
 
 public partial class Program;

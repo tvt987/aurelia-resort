@@ -1,0 +1,188 @@
+{
+  "schemaVersion": "6.0.0",
+  "project": "Aurelia Phu Quoc Resort & Villas",
+  "generatedNote": "Shared cross-language mathematical invariants verified identically in Vitest (TypeScript) and .NET 10 xUnit (C#).",
+  "inventory18": {
+    "totalVillas": 18,
+    "maxAreaDeltaSqm": 0.05,
+    "spotlightVillas": [
+      { "code": "V-01", "categoryId": "oceanfront-pool", "viewType": "oceanfront", "bedrooms": 1, "areaSqm": 240, "indoorSqm": 118, "outdoorSqm": 122, "elevationM": 4, "baseRateVnd": 21800000 },
+      { "code": "V-04", "categoryId": "cliffside-horizon", "viewType": "cliffside", "bedrooms": 1, "areaSqm": 265, "indoorSqm": 126, "outdoorSqm": 139, "elevationM": 22, "baseRateVnd": 24500000 },
+      { "code": "V-08", "categoryId": "lagoon-garden", "viewType": "lagoon", "bedrooms": 1, "areaSqm": 185, "indoorSqm": 96, "outdoorSqm": 89, "elevationM": 8, "baseRateVnd": 14500000 },
+      { "code": "V-12", "categoryId": "beachfront-two-bed", "viewType": "oceanfront", "bedrooms": 2, "areaSqm": 380, "indoorSqm": 192, "outdoorSqm": 188, "elevationM": 10, "baseRateVnd": 36000000 },
+      { "code": "V-15", "categoryId": "peninsula-three-bed", "viewType": "cliffside", "bedrooms": 3, "areaSqm": 540, "indoorSqm": 280, "outdoorSqm": 260, "elevationM": 24, "baseRateVnd": 52000000 },
+      { "code": "V-17", "categoryId": "imperial-headland", "viewType": "cliffside", "bedrooms": 4, "areaSqm": 820, "indoorSqm": 440, "outdoorSqm": 380, "elevationM": 34, "baseRateVnd": 84000000 }
+    ]
+  },
+  "fxConversions": [
+    { "amountVnd": 25400000, "currency": "USD", "expected": 1000.0 },
+    { "amountVnd": 27600000, "currency": "EUR", "expected": 1000.0 },
+    { "amountVnd": 18950000, "currency": "SGD", "expected": 1000.0 },
+    { "amountVnd": 84000000, "currency": "USD", "expected": 3307.09 },
+    { "amountVnd": 84000000, "currency": "EUR", "expected": 3043.48 },
+    { "amountVnd": 84000000, "currency": "SGD", "expected": 4432.72 }
+  ],
+  "pricingQuotes": [
+    {
+      "label": "high-season-weekdays-oceanfront",
+      "input": {
+        "villaId": "oceanfront-pool",
+        "checkIn": "2026-11-09",
+        "checkOut": "2026-11-11",
+        "adults": 2,
+        "children": 0,
+        "addOnIds": [],
+        "promoCode": "",
+        "referenceTodayIso": "2026-11-01"
+      },
+      "expected": {
+        "nights": 2,
+        "roomBaseSubtotalVnd": 43600000,
+        "promoDiscountVnd": 0,
+        "addOnsSubtotalVnd": 0,
+        "serviceChargeVnd": 2180000,
+        "vatVnd": 4578000,
+        "grandTotalVnd": 50358000,
+        "depositVnd": 15110000
+      }
+    },
+    {
+      "label": "peak-festive-weekend-cliffside-with-yacht",
+      "input": {
+        "villaId": "cliffside-horizon",
+        "checkIn": "2026-12-25",
+        "checkOut": "2026-12-27",
+        "adults": 2,
+        "children": 0,
+        "addOnIds": ["sunset-yacht"],
+        "promoCode": "AURELIA15",
+        "referenceTodayIso": "2026-11-01"
+      },
+      "expected": {
+        "nights": 2,
+        "roomBaseSubtotalVnd": 70240000,
+        "promoDiscountVnd": 10536000,
+        "addOnsSubtotalVnd": 18500000,
+        "serviceChargeVnd": 3910200,
+        "vatVnd": 8211420,
+        "grandTotalVnd": 90325620,
+        "depositVnd": 27100000
+      }
+    },
+    {
+      "label": "green-season-imperial-promo-cap-and-per-guest-addon",
+      "input": {
+        "villaId": "imperial-headland",
+        "checkIn": "2026-07-07",
+        "checkOut": "2026-07-10",
+        "adults": 9,
+        "children": 0,
+        "addOnIds": ["sunset-yacht", "sommelier-tasting"],
+        "promoCode": "AURELIA15",
+        "referenceTodayIso": "2026-06-01"
+      },
+      "expected": {
+        "nights": 3,
+        "roomBaseSubtotalVnd": 226800000,
+        "promoDiscountVnd": 15000000,
+        "addOnsSubtotalVnd": 41900000,
+        "serviceChargeVnd": 13405000,
+        "vatVnd": 28150500,
+        "grandTotalVnd": 309655500,
+        "depositVnd": 92900000
+      }
+    }
+  ],
+  "coastalMicroclimate": [
+    {
+      "input": { "villaCode": "V-01", "hour": 17.25, "season": "vernal", "breeze": "calm" },
+      "expected": {
+        "elevationM": 4,
+        "tideHeightM": 1.11,
+        "tidePhase": "FALLING",
+        "significantWaveHeightM": 0.24,
+        "wavePeriodSec": 4.8,
+        "seaSurfaceTempC": 28.9,
+        "airTempC": 28.0,
+        "coastalWindMs": 2.09,
+        "exteriorSurfDb": 58.5,
+        "interiorSanctuaryDb": 24.5,
+        "uvIndex": 1.6,
+        "solarAltitudeDeg": 12.11,
+        "solarAzimuthDeg": 267.8
+      }
+    },
+    {
+      "input": { "villaCode": "V-04", "hour": 17.25, "season": "vernal", "breeze": "calm" },
+      "expected": {
+        "elevationM": 22,
+        "tideHeightM": 1.11,
+        "tidePhase": "FALLING",
+        "significantWaveHeightM": 0.24,
+        "wavePeriodSec": 4.8,
+        "seaSurfaceTempC": 28.9,
+        "airTempC": 27.7,
+        "coastalWindMs": 3.14,
+        "exteriorSurfDb": 50.2,
+        "interiorSanctuaryDb": 21.0,
+        "uvIndex": 1.6,
+        "solarAltitudeDeg": 12.11,
+        "solarAzimuthDeg": 267.8
+      }
+    },
+    {
+      "input": { "villaCode": "V-08", "hour": 12.5, "season": "summer", "breeze": "calm" },
+      "expected": {
+        "elevationM": 8,
+        "tideHeightM": 0.55,
+        "tidePhase": "LOW",
+        "significantWaveHeightM": 0.24,
+        "wavePeriodSec": 4.8,
+        "seaSurfaceTempC": 29.8,
+        "airTempC": 30.4,
+        "coastalWindMs": 2.46,
+        "exteriorSurfDb": 51.7,
+        "interiorSanctuaryDb": 21.0,
+        "uvIndex": 10.9,
+        "solarAltitudeDeg": 75.25,
+        "solarAzimuthDeg": 336.1
+      }
+    },
+    {
+      "input": { "villaCode": "V-17", "hour": 17.25, "season": "vernal", "breeze": "breeze" },
+      "expected": {
+        "elevationM": 34,
+        "tideHeightM": 1.11,
+        "tidePhase": "FALLING",
+        "significantWaveHeightM": 0.68,
+        "wavePeriodSec": 6.4,
+        "seaSurfaceTempC": 28.9,
+        "airTempC": 27.5,
+        "coastalWindMs": 8.32,
+        "exteriorSurfDb": 52.9,
+        "interiorSanctuaryDb": 21.0,
+        "uvIndex": 1.6,
+        "solarAltitudeDeg": 12.11,
+        "solarAzimuthDeg": 267.8
+      }
+    },
+    {
+      "input": { "villaCode": "V-18", "hour": 20.5, "season": "winter", "breeze": "calm" },
+      "expected": {
+        "elevationM": 36,
+        "tideHeightM": 0.67,
+        "tidePhase": "FALLING",
+        "significantWaveHeightM": 0.24,
+        "wavePeriodSec": 4.8,
+        "seaSurfaceTempC": 27.6,
+        "airTempC": 25.6,
+        "coastalWindMs": 3.54,
+        "exteriorSurfDb": 47.8,
+        "interiorSanctuaryDb": 21.0,
+        "uvIndex": 0.0,
+        "solarAltitudeDeg": -37.31,
+        "solarAzimuthDeg": 248.1
+      }
+    }
+  ]
+}
