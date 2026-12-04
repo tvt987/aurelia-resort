@@ -100,6 +100,7 @@ export function ExperiencesSection({
                 src="./images/spa-sanctuary.webp"
                 alt="Aurelia overwater limestone Holistic Spa sanctuary at dusk"
                 loading="lazy"
+                decoding="async"
                 className="h-full w-full object-cover"
               />
               <div className="absolute right-3 bottom-3 left-3 rounded-lg bg-[#1c1917]/72 px-3 py-1.5 text-[11px] font-medium text-[#faf7f2] backdrop-blur-sm">
@@ -113,6 +114,7 @@ export function ExperiencesSection({
                 src="./images/villa-cliffside.webp"
                 alt="Cliffside sunset dining overlooking An Thoi archipelago"
                 loading="lazy"
+                decoding="async"
                 className="h-full w-full object-cover"
               />
               <div className="absolute right-3 bottom-3 left-3 rounded-lg bg-[#1c1917]/72 px-3 py-1.5 text-[11px] font-medium text-[#faf7f2] backdrop-blur-sm">

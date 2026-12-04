@@ -962,6 +962,7 @@ export function EstateMasterplanMap({
                   <img
                     src={activeVilla.image}
                     alt={activeVilla.name[locale]}
+                    decoding="async"
                     className="h-full w-full object-cover"
                   />
                   <div
@@ -1147,6 +1148,7 @@ export function EstateMasterplanMap({
                   <img
                     src={activeLandmark.image}
                     alt={activeLandmark.name[locale]}
+                    decoding="async"
                     className="h-full w-full object-cover"
                   />
                   <div

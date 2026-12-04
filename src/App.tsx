@@ -4,6 +4,15 @@ import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
 import {
+  StudioShortcutLegend,
+  type StudioShortcutItem,
+} from './components/StudioShortcutLegend';
+import {
+  dispatchWave9StageControl,
+  extractShortcutEventLike,
+  resolveStudioShortcut,
+} from './engines/wave9Studio';
+import {
   build30DayAvailability,
   findEarliestAvailableRange,
   validateAvailabilityRange,
@@ -139,11 +148,22 @@ function SectionSkeleton({ label }: { label: string }) {
   );
 }
 
+const AURELIA_SECTION_IDS = ['sanctuary', 'masterplan', 'villas', 'reserve'] as const;
+
+const AURELIA_SHORTCUT_ITEMS: readonly StudioShortcutItem[] = [
+  { keys: '1-4', labelEn: 'Jump Core Sections', labelVi: 'Chuyển nhanh phân khu' },
+  { keys: 'Space', labelEn: 'Play / Pause 3D Cove', labelVi: 'Chạy / Tạm dừng Vịnh 3D' },
+  { keys: 'R', labelEn: 'Reset 3D Camera', labelVi: 'Đặt lại góc nhìn 3D' },
+  { keys: 'L', labelEn: 'Toggle EN / VI', labelVi: 'Đổi ngôn ngữ EN / VI' },
+  { keys: '?', labelEn: 'Shortcut Legend', labelVi: 'Bảng phím tắt' },
+];
+
 export default function App() {
   const [locale, setLocale] = useState<Locale>('en');
   const [currency, setCurrency] = useState<Currency>('VND');
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
   const [ambiance, setAmbiance] = useState<AmbianceMode>(getInitialAmbiance);
+  const [shortcutHelpOpen, setShortcutHelpOpen] = useState<boolean>(false);
 
   const todayIso = useMemo(() => getTodayIsoLocal(), []);
   const [selectedVillaId, setSelectedVillaId] = useState<string>(VILLAS[0].id);
@@ -228,6 +248,37 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const action = resolveStudioShortcut(
+        extractShortcutEventLike(e),
+        AURELIA_SECTION_IDS.length,
+        shortcutHelpOpen
+      );
+      if (!action) return;
+      if (action.type === 'toggle-pause') {
+        e.preventDefault();
+        dispatchWave9StageControl('toggle-pause');
+      } else if (action.type === 'reset-camera') {
+        dispatchWave9StageControl('reset-camera');
+      } else if (action.type === 'toggle-lang') {
+        setLocale((prev) => (prev === 'en' ? 'vi' : 'en'));
+      } else if (action.type === 'toggle-help') {
+        e.preventDefault();
+        setShortcutHelpOpen((prev) => !prev);
+      } else if (action.type === 'close-help') {
+        setShortcutHelpOpen(false);
+      } else if (action.type === 'section') {
+        const targetId = AURELIA_SECTION_IDS[action.index - 1];
+        if (targetId) {
+          document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [shortcutHelpOpen]);
 
   // Seed initial demo reservation AUR-9Q2V on first visit
   useEffect(() => {
@@ -730,6 +781,14 @@ export default function App() {
       </main>
 
       <Footer locale={locale} />
+
+      <StudioShortcutLegend
+        locale={locale}
+        open={shortcutHelpOpen}
+        onToggle={() => setShortcutHelpOpen((prev) => !prev)}
+        onClose={() => setShortcutHelpOpen(false)}
+        items={AURELIA_SHORTCUT_ITEMS}
+      />
 
       {/* Lazy-loaded Reservation Checkout & VIP Pass Modal */}
       {activePassReservation && (

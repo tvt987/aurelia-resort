@@ -725,6 +725,7 @@ export function BookingSection({
                 <img
                   src={quote.villa.image}
                   alt={quote.villa.name[locale]}
+                  decoding="async"
                   className="h-full w-full object-cover"
                 />
                 <div

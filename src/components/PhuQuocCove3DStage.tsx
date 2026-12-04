@@ -24,6 +24,13 @@ import {
   type SeaBreezeMode,
 } from '../engines/phuQuocCove3dEngine';
 import {
+  createFpsTelemetryMeter,
+  getReducedMotionScale,
+  shouldRunAnimationLoop,
+  WAVE9_STAGE_CONTROL_EVENT,
+  type Wave9StageControlDetail,
+} from '../engines/wave9Studio';
+import {
   ArrowRightIcon,
   CompassIcon,
   EyeHorizonIcon,
@@ -1021,6 +1028,7 @@ export default function PhuQuocCove3DStage({
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [focusSelectedInOrbit, setFocusSelectedInOrbit] = useState<boolean>(false);
   const [justLockedCode, setJustLockedCode] = useState<string | null>(null);
+  const [isSimPaused, setIsSimPaused] = useState<boolean>(false);
 
   const atmosphere = useMemo(() => computePhuQuocAtmosphere(hour, breeze), [hour, breeze]);
   const selectedVilla = useMemo(
@@ -1036,6 +1044,12 @@ export default function PhuQuocCove3DStage({
   const cameraPresetRef = useRef<CoveCameraPreset>(cameraPreset);
   const focusSelectedRef = useRef<boolean>(focusSelectedInOrbit);
   const onSelectVillaRef = useRef(onSelectVilla);
+  const localeRef = useRef<Locale>(locale);
+  const isSimPausedRef = useRef<boolean>(false);
+  const reducedMotionRef = useRef<boolean>(false);
+  const fpsTextRef = useRef<HTMLSpanElement | null>(null);
+  const fpsDotRef = useRef<HTMLSpanElement | null>(null);
+  const syncLoopStateRef = useRef<(() => void) | null>(null);
 
   const orbitOffsetRef = useRef({ azimuth: 0, pitch: 0, zoom: 1 });
   const dragStateRef = useRef({
@@ -1075,6 +1089,34 @@ export default function PhuQuocCove3DStage({
   useEffect(() => {
     onSelectVillaRef.current = onSelectVilla;
   }, [onSelectVilla]);
+
+  useEffect(() => {
+    localeRef.current = locale;
+  }, [locale]);
+
+  useEffect(() => {
+    isSimPausedRef.current = isSimPaused;
+    syncLoopStateRef.current?.();
+  }, [isSimPaused]);
+
+  useEffect(() => {
+    const onStudioControl = (event: Event) => {
+      const detail = (event as CustomEvent<Wave9StageControlDetail>).detail;
+      if (!detail) return;
+      if (detail.action === 'toggle-pause') {
+        const next = !isSimPausedRef.current;
+        isSimPausedRef.current = next;
+        syncLoopStateRef.current?.();
+        setIsSimPaused(next);
+      } else if (detail.action === 'reset-camera') {
+        orbitOffsetRef.current = { azimuth: 0, pitch: 0, zoom: 1 };
+        setFocusSelectedInOrbit(false);
+        onCameraPresetChange('cove_orbit');
+      }
+    };
+    window.addEventListener(WAVE9_STAGE_CONTROL_EVENT, onStudioControl);
+    return () => window.removeEventListener(WAVE9_STAGE_CONTROL_EVENT, onStudioControl);
+  }, [onCameraPresetChange]);
 
   const handleSelectVillaDirect = useCallback(
     (villaId: string, zoomInOrbit: boolean) => {
@@ -1383,16 +1425,115 @@ export default function PhuQuocCove3DStage({
     });
     resizeObserver.observe(container);
 
-    // Main 60fps Real-Time Render Loop
+    // Main 60fps / 120Hz Lifecycle-Gated Real-Time Render Loop
     let rafId = 0;
     let lastTimeMs = performance.now();
     let elapsedSec = 0;
+    let isTabVisible = !document.hidden;
+    let isInViewport = true;
+    const beaconTargetVec = new THREE.Vector3();
+    const fpsMeter = createFpsTelemetryMeter(500);
+    fpsMeter.reset(lastTimeMs);
+
+    const reducedMotionQuery =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+    reducedMotionRef.current = Boolean(reducedMotionQuery?.matches);
+    const onReducedMotionChange = (ev: MediaQueryListEvent) => {
+      reducedMotionRef.current = ev.matches;
+    };
+    reducedMotionQuery?.addEventListener('change', onReducedMotionChange);
+
+    const pauseLoop = () => {
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (fpsTextRef.current) {
+        fpsTextRef.current.textContent = fpsMeter.formatPaused(localeRef.current);
+      }
+      if (fpsDotRef.current) {
+        fpsDotRef.current.style.backgroundColor = '#dfba74';
+      }
+    };
+
+    const resumeLoop = () => {
+      if (
+        rafId !== 0 ||
+        !shouldRunAnimationLoop({
+          tabVisible: isTabVisible,
+          inViewport: isInViewport,
+          userPaused: isSimPausedRef.current,
+        })
+      ) {
+        return;
+      }
+      lastTimeMs = performance.now();
+      fpsMeter.reset(lastTimeMs);
+      if (fpsDotRef.current) {
+        fpsDotRef.current.style.backgroundColor = '#2ec48c';
+      }
+      rafId = window.requestAnimationFrame(animate);
+    };
+
+    const syncLoopState = () => {
+      if (
+        shouldRunAnimationLoop({
+          tabVisible: isTabVisible,
+          inViewport: isInViewport,
+          userPaused: isSimPausedRef.current,
+        })
+      ) {
+        resumeLoop();
+      } else {
+        pauseLoop();
+      }
+    };
+    syncLoopStateRef.current = syncLoopState;
+
+    const onVisibilityChange = () => {
+      isTabVisible = !document.hidden;
+      syncLoopState();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    const intersectionObserver =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              const entry = entries[0];
+              if (!entry) return;
+              isInViewport = entry.isIntersecting;
+              syncLoopState();
+            },
+            { threshold: 0.05 }
+          )
+        : null;
+    intersectionObserver?.observe(container);
 
     const animate = (nowMs: number) => {
+      if (
+        !shouldRunAnimationLoop({
+          tabVisible: isTabVisible,
+          inViewport: isInViewport,
+          userPaused: isSimPausedRef.current,
+        })
+      ) {
+        rafId = 0;
+        return;
+      }
       rafId = window.requestAnimationFrame(animate);
-      const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastTimeMs) / 1000));
+      const dt = Math.min((nowMs - lastTimeMs) / 1000, 0.05);
+      const safeDt = Math.max(0.001, dt);
       lastTimeMs = nowMs;
-      elapsedSec += dt;
+      const motionScale = getReducedMotionScale(reducedMotionRef.current);
+      elapsedSec += safeDt * motionScale;
+
+      const fpsSample = fpsMeter.sample(nowMs);
+      if (fpsSample && fpsTextRef.current) {
+        fpsTextRef.current.textContent = fpsSample.label;
+      }
 
       const atm = atmosphereRef.current;
       const activeVilla = selectedVillaRef.current;
@@ -1431,7 +1572,7 @@ export default function PhuQuocCove3DStage({
 
       // Update Ocean Shader Uniforms
       oceanUniforms.uTime.value = elapsedSec;
-      oceanUniforms.uWaveAmp.value = atm.waveAmplitude;
+      oceanUniforms.uWaveAmp.value = atm.waveAmplitude * (reducedMotionRef.current ? 0.3 : 1);
       oceanUniforms.uWaveFreq.value = atm.waveFrequency;
       oceanUniforms.uWaveSpeed.value = atm.waveSpeed;
       oceanUniforms.uDeepColor.value.set(atm.oceanDeepHex);
@@ -1458,8 +1599,9 @@ export default function PhuQuocCove3DStage({
 
       // Animate Swaying Coconut Palm Trees
       for (const palm of palmRigs) {
-        const sway = Math.sin(elapsedSec * atm.waveSpeed * 1.15 + palm.phase) * atm.palmSwayAmp;
-        const swaySecondary = Math.cos(elapsedSec * atm.waveSpeed * 0.8 + palm.phase * 1.3) * atm.palmSwayAmp * 0.55;
+        const sway = Math.sin(elapsedSec * atm.waveSpeed * 1.15 + palm.phase) * atm.palmSwayAmp * motionScale;
+        const swaySecondary =
+          Math.cos(elapsedSec * atm.waveSpeed * 0.8 + palm.phase * 1.3) * atm.palmSwayAmp * 0.55 * motionScale;
         palm.group.rotation.z = palm.baseRotZ + sway;
         palm.group.rotation.x = palm.baseRotX + swaySecondary;
       }
@@ -1496,7 +1638,8 @@ export default function PhuQuocCove3DStage({
       const targetBeaconX = activeVilla.position.x;
       const targetBeaconY = activeVilla.position.y + 0.14 + Math.sin(elapsedSec * 2.1) * 0.08;
       const targetBeaconZ = activeVilla.position.z + 0.65;
-      beacon.position.lerp(new THREE.Vector3(targetBeaconX, targetBeaconY, targetBeaconZ), 1 - Math.exp(-7 * dt));
+      beaconTargetVec.set(targetBeaconX, targetBeaconY, targetBeaconZ);
+      beacon.position.lerp(beaconTargetVec, 1 - Math.exp(-7 * safeDt));
       beacon.rotation.y = elapsedSec * 0.55;
       const beaconScale = Math.max(0.85, activeVilla.pavilionScale.width / 3.5);
       beacon.scale.setScalar(beaconScale);
@@ -1512,7 +1655,7 @@ export default function PhuQuocCove3DStage({
         orbitZoomScale: orbitOffsetRef.current.zoom,
       });
 
-      currentPose = dampCameraPose(currentPose, desiredPose, dt, 4.4);
+      currentPose = dampCameraPose(currentPose, desiredPose, safeDt, 4.4);
       camera.position.set(currentPose.position.x, currentPose.position.y, currentPose.position.z);
       camera.lookAt(currentPose.target.x, currentPose.target.y, currentPose.target.z);
       if (Math.abs(camera.fov - currentPose.fov) > 0.05) {
@@ -1523,10 +1666,14 @@ export default function PhuQuocCove3DStage({
       renderer.render(scene, camera);
     };
 
-    rafId = window.requestAnimationFrame(animate);
+    syncLoopState();
 
     return () => {
+      syncLoopStateRef.current = null;
       window.cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      intersectionObserver?.disconnect();
+      reducedMotionQuery?.removeEventListener('change', onReducedMotionChange);
       resizeObserver.disconnect();
       domEl.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('pointermove', handlePointerMove);
@@ -1680,6 +1827,29 @@ export default function PhuQuocCove3DStage({
                   {atmosphere.timeLabel} {atmosphere.phaseLabel[locale]} · {atmosphere.airTempC}°C
                 </span>
               </span>
+              {/* Throttled 500ms Live FPS / Frame-Time Telemetry Pill */}
+              <span
+                data-testid="fps-telemetry-pill"
+                aria-label={locale === 'vi' ? 'Thông số khung hình 3D trực tiếp' : 'Live 3D FPS and Frame-Time telemetry'}
+                className="font-mono-num inline-flex items-center gap-1.5 rounded-full border border-[#faf7f2]/35 bg-[#162730]/62 px-2.5 py-1 text-[10px] font-semibold text-[#faf7f2] backdrop-blur-md"
+              >
+                <span
+                  ref={fpsDotRef}
+                  className="h-1.5 w-1.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: isSimPaused ? '#dfba74' : '#2ec48c' }}
+                />
+                <span ref={fpsTextRef}>60 FPS · 16.7ms</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsSimPaused((prev) => !prev)}
+                aria-pressed={isSimPaused}
+                data-testid="cove-3d-pause-toggle"
+                title={locale === 'vi' ? 'Tạm dừng / Chạy 3D (Space)' : 'Play / Pause 3D (Space)'}
+                className="font-mono-num inline-flex cursor-pointer items-center rounded-full border border-[#faf7f2]/35 bg-[#162730]/62 px-2.5 py-1 text-[10px] font-semibold tracking-[0.08em] text-[#faf7f2] uppercase backdrop-blur-md transition-colors hover:border-[#e7c482]"
+              >
+                {isSimPaused ? (locale === 'vi' ? 'CHẠY' : 'PLAY') : (locale === 'vi' ? 'DỪNG' : 'PAUSE')}
+              </button>
             </div>
 
             <h1 className="font-display mt-2 text-2xl leading-[1.06] font-semibold tracking-[-0.01em] text-[#faf7f2] drop-shadow-[0_2px_14px_rgba(10,24,32,0.52)] sm:text-4xl lg:text-[46px]">

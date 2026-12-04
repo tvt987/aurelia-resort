@@ -404,7 +404,7 @@ describe('Persistent My Reservations Storage Engine', () => {
         arrivalTime: '15:00',
         specialRequests: 'Airport Maybach pickup',
       },
-      '2026-11-27T12:00:00.000Z'
+      new Date().toISOString()
     );
 
     const saved = await saveReservation(record);
