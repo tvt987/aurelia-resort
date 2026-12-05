@@ -435,8 +435,9 @@ export const PhuQuocCove3DStage: React.FC<PhuQuocCove3DStageProps> = ({
     };
 
     const onWheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey || e.altKey)) return;
       if (Math.abs(e.deltaY) < 1) return;
-      // Zoom smoothly when interacting with canvas; don't trap normal page scroll if already at boundary
+      e.preventDefault();
       const delta = e.deltaY > 0 ? 0.07 : -0.07;
       const nextZoom = Math.max(0.58, Math.min(1.55, orbitRef.current.zoom + delta));
       if (nextZoom !== orbitRef.current.zoom) {
@@ -448,7 +449,7 @@ export const PhuQuocCove3DStage: React.FC<PhuQuocCove3DStageProps> = ({
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     domEl.addEventListener('pointerleave', onPointerLeave);
-    domEl.addEventListener('wheel', onWheel, { passive: true });
+    domEl.addEventListener('wheel', onWheel, { passive: false });
 
     return () => {
       domEl.removeEventListener('pointerdown', onPointerDown);
