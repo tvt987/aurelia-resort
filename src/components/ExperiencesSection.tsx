@@ -103,7 +103,7 @@ export function ExperiencesSection({
                 decoding="async"
                 className="h-full w-full object-cover"
               />
-              <div className="absolute right-3 bottom-3 left-3 rounded-lg bg-[#1c1917]/72 px-3 py-1.5 text-[11px] font-medium text-[#faf7f2] backdrop-blur-sm">
+              <div className="absolute right-3 bottom-3 left-3 rounded-lg bg-[#1c1917]/72 px-3 py-1.5 text-[11px] font-medium text-[#faf7f2]">
                 {locale === 'vi'
                   ? 'Thánh Địa Holistic Spa Trên Mặt Nước'
                   : 'Overwater Limestone Spa Sanctuary'}
@@ -117,7 +117,7 @@ export function ExperiencesSection({
                 decoding="async"
                 className="h-full w-full object-cover"
               />
-              <div className="absolute right-3 bottom-3 left-3 rounded-lg bg-[#1c1917]/72 px-3 py-1.5 text-[11px] font-medium text-[#faf7f2] backdrop-blur-sm">
+              <div className="absolute right-3 bottom-3 left-3 rounded-lg bg-[#1c1917]/72 px-3 py-1.5 text-[11px] font-medium text-[#faf7f2]">
                 {locale === 'vi'
                   ? 'Ẩm Thực Hoàng Hôn Trên Mũi Đá'
                   : 'Cliffside Twilight Gastronomy'}

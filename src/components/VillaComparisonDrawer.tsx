@@ -56,7 +56,7 @@ export const VillaComparisonDrawer: React.FC<VillaComparisonDrawerProps> = ({
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 flex justify-end bg-black/55 backdrop-blur-xs"
+      className="no-print fixed inset-0 z-50 flex justify-end bg-black/55"
       role="dialog"
       aria-modal="true"
       aria-label={isVi ? 'So sánh 3 biệt thự song song' : '3-Villa Side-by-Side Comparator'}

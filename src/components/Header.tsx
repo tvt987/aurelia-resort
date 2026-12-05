@@ -46,7 +46,7 @@ export function Header({
 
   return (
     <header
-      className="no-print sticky top-0 z-40 h-[54px] border-b border-white/12 bg-[#0B1622]/96 text-[#FAF7F2] backdrop-blur-md"
+      className="no-print sticky top-0 z-40 h-[54px] border-b border-white/12 bg-[#0B1622]/96 text-[#FAF7F2]"
       data-testid="aurelia-masthead"
     >
       <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-2 px-3 sm:px-5">

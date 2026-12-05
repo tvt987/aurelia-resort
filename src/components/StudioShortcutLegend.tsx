@@ -28,7 +28,7 @@ export function StudioShortcutLegend({
           role="dialog"
           aria-label={isVi ? 'Phím tắt điều khiển Studio' : 'Studio Keyboard Shortcuts'}
           data-testid="studio-shortcut-dialog"
-          className="surface-card w-[280px] max-w-[calc(100vw-24px)] rounded-2xl border p-3.5 backdrop-blur-md"
+          className="surface-card w-[280px] max-w-[calc(100vw-24px)] rounded-2xl border p-3.5"
           style={{
             borderColor: 'var(--border-strong)',
             backgroundColor: 'var(--bg-surface)',
@@ -90,7 +90,7 @@ export function StudioShortcutLegend({
         aria-expanded={open}
         aria-label={isVi ? 'Mở bảng phím tắt Studio (?)' : 'Toggle Studio Shortcuts (?)'}
         data-testid="studio-shortcut-pill"
-        className="font-mono-num inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[10px] font-semibold tracking-[0.1em] uppercase shadow-md backdrop-blur-md transition-all"
+        className="font-mono-num inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[10px] font-semibold tracking-[0.1em] uppercase shadow-md transition-all"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-strong)',

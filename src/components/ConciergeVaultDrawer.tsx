@@ -68,7 +68,7 @@ export function ConciergeVaultDrawer({
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 flex justify-end bg-black/55 backdrop-blur-xs"
+      className="no-print fixed inset-0 z-50 flex justify-end bg-black/55"
       role="dialog"
       aria-modal="true"
       aria-label={copy.vaultDrawer.title}

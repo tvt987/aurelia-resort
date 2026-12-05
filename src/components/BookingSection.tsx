@@ -722,7 +722,7 @@ export function BookingSection({
           <div className="lg:col-span-5">
             <div className="surface-card sticky top-24 overflow-hidden rounded-2xl">
               <div className="relative h-36 overflow-hidden">
-                <img
+                <img loading="lazy"
                   src={quote.villa.image}
                   alt={quote.villa.name[locale]}
                   decoding="async"

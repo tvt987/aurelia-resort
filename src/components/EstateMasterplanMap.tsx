@@ -959,7 +959,7 @@ export function EstateMasterplanMap({
             {activeVilla ? (
               <>
                 <div className="relative h-48 overflow-hidden">
-                  <img
+                  <img loading="lazy"
                     src={activeVilla.image}
                     alt={activeVilla.name[locale]}
                     decoding="async"
@@ -981,7 +981,7 @@ export function EstateMasterplanMap({
                     </span>
                     <span
                       data-testid="estate-inspector-occupancy"
-                      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-[#faf7f2] backdrop-blur-sm"
+                      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-[#faf7f2]"
                       style={{ backgroundColor: statusMeta(activeVilla.occupancyStatus).badgeBg }}
                     >
                       <span
@@ -1145,7 +1145,7 @@ export function EstateMasterplanMap({
             ) : activeLandmark ? (
               <>
                 <div className="relative h-48 overflow-hidden">
-                  <img
+                  <img loading="lazy"
                     src={activeLandmark.image}
                     alt={activeLandmark.name[locale]}
                     decoding="async"
@@ -1162,7 +1162,7 @@ export function EstateMasterplanMap({
                     <span className="font-mono-num rounded-full bg-[var(--accent-sage)] px-2.5 py-0.5 text-[11px] font-bold text-[#faf7f2]">
                       {activeLandmark.code}
                     </span>
-                    <span className="rounded-full bg-[#1c1917]/75 px-2.5 py-0.5 text-[11px] font-medium text-[#f4efe6] backdrop-blur-sm">
+                    <span className="rounded-full bg-[#1c1917]/75 px-2.5 py-0.5 text-[11px] font-medium text-[#f4efe6]">
                       {activeLandmark.hoursLabel[locale]}
                     </span>
                   </div>

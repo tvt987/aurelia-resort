@@ -90,7 +90,7 @@ export function VipPassModal({
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/72 p-3 backdrop-blur-sm sm:p-5"
+      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/72 p-3 sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-label={copy.pass.modalTitle}

@@ -147,16 +147,16 @@ export function VillasSection({
 
                   {/* Top Badges */}
                   <div className="absolute top-3 left-3 flex items-center gap-1.5">
-                    <span className="font-mono-num rounded-full bg-[#1c1917]/80 px-2.5 py-0.5 text-[11px] font-semibold text-[#faf7f2] backdrop-blur-sm">
+                    <span className="font-mono-num rounded-full bg-[#1c1917]/80 px-2.5 py-0.5 text-[11px] font-semibold text-[#faf7f2]">
                       {villa.code}
                     </span>
-                    <span className="rounded-full bg-[#1c1917]/75 px-2.5 py-0.5 text-[10px] font-medium tracking-wider text-[#f1dcc0] uppercase backdrop-blur-sm">
+                    <span className="rounded-full bg-[#1c1917]/75 px-2.5 py-0.5 text-[10px] font-medium tracking-wider text-[#f1dcc0] uppercase">
                       {villa.bedrooms} {locale === 'vi' ? 'PN' : 'BR'}
                     </span>
                   </div>
 
                   {/* Photo / CAD Switcher */}
-                  <div className="absolute top-3 right-3 inline-flex rounded-full bg-[#1c1917]/80 p-0.5 text-[10px] font-semibold backdrop-blur-sm">
+                  <div className="absolute top-3 right-3 inline-flex rounded-full bg-[#1c1917]/80 p-0.5 text-[10px] font-semibold">
                     <button
                       type="button"
                       onClick={() =>
@@ -191,7 +191,7 @@ export function VillasSection({
                   <button
                     type="button"
                     onClick={() => onOpenBlueprintModal(villa)}
-                    className="absolute right-3 bottom-3 inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#faf7f2]/35 bg-[#1c1917]/72 px-2.5 py-1 text-[10px] font-semibold tracking-wider text-[#faf7f2] uppercase backdrop-blur-sm transition-colors hover:bg-[#b4532a]"
+                    className="absolute right-3 bottom-3 inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#faf7f2]/35 bg-[#1c1917]/72 px-2.5 py-1 text-[10px] font-semibold tracking-wider text-[#faf7f2] uppercase transition-colors hover:bg-[#b4532a]"
                   >
                     <BlueprintIcon className="h-3 w-3" />
                     <span>{copy.villas.openBlueprintModal}</span>
@@ -315,7 +315,7 @@ export function VillasSection({
       {/* Full CAD Architectural Blueprint Modal */}
       {blueprintModalVilla && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
           role="dialog"
           aria-modal="true"
           aria-label={`${blueprintModalVilla.name[locale]} CAD floorplan`}
