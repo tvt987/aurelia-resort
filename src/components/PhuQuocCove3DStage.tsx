@@ -205,8 +205,8 @@ export const PhuQuocCove3DStage: React.FC<PhuQuocCove3DStageProps> = ({
       hasRaycast: true,
       enablePostBloomOnHighGpu: true,
       bloomOptions: { strength: 0.24, radius: 0.42, threshold: 1.08, resolutionScale: 0.5 },
-      swiftshaderMinFrameIntervalMs: 160,
-      swiftshaderMaxDpr: 0.75,
+      swiftshaderMinFrameIntervalMs: 170,
+      swiftshaderMaxDpr: 0.58,
     });
     runtimeRef.current = runtime;
     setTierDisplay(runtime.renderTier);
@@ -398,6 +398,7 @@ export const PhuQuocCove3DStage: React.FC<PhuQuocCove3DStageProps> = ({
       orbitRef.current.lastY = e.clientY;
     };
 
+    let lastHoverRaycastMs = 0;
     const onPointerMove = (e: PointerEvent) => {
       if (orbitRef.current.dragging) {
         const dx = e.clientX - orbitRef.current.lastX;
@@ -409,6 +410,10 @@ export const PhuQuocCove3DStage: React.FC<PhuQuocCove3DStageProps> = ({
         orbitRef.current.pitch = Math.max(-0.55, Math.min(0.65, orbitRef.current.pitch + dy * 0.004));
         return;
       }
+      if (e.target !== domEl || e.buttons !== 0) return;
+      const nowMs = performance.now();
+      if (nowMs - lastHoverRaycastMs < 60) return;
+      lastHoverRaycastMs = nowMs;
       const hitCode = performRaycast(e.clientX, e.clientY);
       domEl.style.cursor = hitCode ? 'pointer' : 'grab';
       if (hitCode !== stateRef.current.hoveredVillaCode) {
