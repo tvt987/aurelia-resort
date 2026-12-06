@@ -102,6 +102,8 @@ export interface AureliaResortSceneRig {
     readonly overlayMode: CoveOverlayMode;
     readonly cutawayActive: boolean;
     readonly dt: number;
+    readonly superyachtWake?: readonly [number, number, number, number];
+    readonly lanternBoost?: number;
   }): void;
 }
 
@@ -2955,18 +2957,20 @@ export function buildAureliaResortScene(
     overlayMode,
     cutawayActive,
     dt,
+    superyachtWake,
+    lanternBoost = 0,
   }) => {
     const breezeAmp = seaBreeze === 'breeze' ? 1.75 : 1.0;
 
     // 1. Update AtmosphericSkyGLSL
     updateSkyUniforms(skyMat, atmosphere, elapsedSec);
 
-    // 2. Animate 55ft Lagoon Sailing Catamaran cruising gracefully across the turquoise bay + live Kelvin V-wake
+    // 2. Animate 55ft Lagoon Sailing Catamaran cruising gracefully across the western turquoise bay + live Kelvin V-wake
     const catAngle = elapsedSec * 0.075 - 0.24;
-    const catX = 1.4 + Math.sin(catAngle) * 7.6;
-    const catZ = 21.2 + Math.cos(catAngle) * 2.4;
-    const dCatX = Math.cos(catAngle) * 7.6 * 0.075;
-    const dCatZ = -Math.sin(catAngle) * 2.4 * 0.075;
+    const catX = -6.2 + Math.sin(catAngle) * 6.4;
+    const catZ = 20.8 + Math.cos(catAngle) * 2.2;
+    const dCatX = Math.cos(catAngle) * 6.4 * 0.075;
+    const dCatZ = -Math.sin(catAngle) * 2.2 * 0.075;
     const catHeading = Math.atan2(dCatZ, dCatX);
     catamaranGroup.position.set(
       catX,
@@ -3005,12 +3009,26 @@ export function buildAureliaResortScene(
     boatsBuffer[1][2] = tenHeading;
     boatsBuffer[1][3] = 0.72;
 
+    // 3rd Kelvin V-wake slot synced to the Living World 88ft Superyacht
+    if (superyachtWake) {
+      boatsBuffer[2][0] = superyachtWake[0];
+      boatsBuffer[2][1] = superyachtWake[1];
+      boatsBuffer[2][2] = superyachtWake[2];
+      boatsBuffer[2][3] = superyachtWake[3];
+    } else {
+      boatsBuffer[2][3] = 0;
+    }
+
     // 3. Update WaterFresnelGLSL
     oceanMat.uniforms.uWaveSpeed.value = seaBreeze === 'breeze' ? 1.5 : 0.92;
     updateWaterUniforms(oceanMat, atmosphere, elapsedSec, boatsBuffer);
 
     // 4. Update Sea-Bounce Fill + Additive Lantern Glow Halos (0 PointLights!)
-    const duskGlow = clampNumber((atmosphere.interiorWarmthFactor - 0.18) / 0.82, 0, 1);
+    const duskGlow = clampNumber(
+      Math.max((atmosphere.interiorWarmthFactor - 0.18) / 0.82, lanternBoost),
+      0,
+      1,
+    );
     seaBounceLight.intensity =
       0.26 + (1 - atmosphere.nightFactor) * 0.68 + atmosphere.goldenFactor * 0.24;
     seaBounceLight.color.set(

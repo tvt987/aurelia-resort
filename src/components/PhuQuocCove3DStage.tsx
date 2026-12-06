@@ -6,6 +6,22 @@ import {
   computeResortCameraGoal,
   type AureliaResortSceneRig,
 } from '../engines/aureliaResort3dBuilder';
+import {
+  buildLivingResortActors,
+  type LivingResortActorsRig,
+} from '../engines/livingResortActors';
+import {
+  RESORT_LIVING_PHASES,
+  advanceDirectorState,
+  createInitialDirectorState,
+  evaluateLivingResortChoreography,
+  getLivingPhaseSpec,
+  releaseLivingCameraOverride,
+  selectLivingPhase,
+  toggleAutoCycle,
+  type ResortActivityDirectorState,
+  type ResortLivingPhaseId,
+} from '../engines/resortActivityDirector';
 import { formatPerNightCompact } from '../engines/currencyEngine';
 import { probeCoastalSightlinesForVilla } from '../engines/microclimateEngine';
 import {
@@ -33,12 +49,14 @@ export interface PhuQuocCove3DStageProps {
   readonly state: AureliaStudioState;
   readonly onSelectVilla: (villaCode: string) => void;
   readonly onHoverVilla: (villaCode: string | null) => void;
+  readonly onChangeTime?: (hours: number) => void;
 }
 
 export const PhuQuocCove3DStage: React.FC<PhuQuocCove3DStageProps> = ({
   state,
   onSelectVilla,
   onHoverVilla,
+  onChangeTime,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const stateRef = useRef<AureliaStudioState>(state);
@@ -48,6 +66,8 @@ export const PhuQuocCove3DStage: React.FC<PhuQuocCove3DStageProps> = ({
   onSelectRef.current = onSelectVilla;
   const onHoverRef = useRef(onHoverVilla);
   onHoverRef.current = onHoverVilla;
+  const onChangeTimeRef = useRef(onChangeTime);
+  onChangeTimeRef.current = onChangeTime;
 
   const orbitRef = useRef({
     yaw: 0,
@@ -61,9 +81,18 @@ export const PhuQuocCove3DStage: React.FC<PhuQuocCove3DStageProps> = ({
   });
 
   const rigRef = useRef<AureliaResortSceneRig | null>(null);
+  const livingRigRef = useRef<LivingResortActorsRig | null>(null);
   const runtimeRef = useRef<StudioStageRuntime | null>(null);
   const sightlineProbesRef = useRef<SightlineLaserProbes | null>(null);
   const rulerToolRef = useRef<MeasurementRulerTool | null>(null);
+
+  const directorRef = useRef<ResortActivityDirectorState>(createInitialDirectorState());
+  const [activeLivingPhase, setActiveLivingPhase] = useState<ResortLivingPhaseId>(
+    directorRef.current.activePhase,
+  );
+  const [autoCycleEnabled, setAutoCycleEnabled] = useState<boolean>(
+    directorRef.current.autoCycle,
+  );
 
   const [fpsDisplay, setFpsDisplay] = useState<number>(60);
   const [tierDisplay, setTierDisplay] = useState<'high-gpu' | 'balanced-swiftshader'>('high-gpu');
@@ -149,13 +178,34 @@ export const PhuQuocCove3DStage: React.FC<PhuQuocCove3DStageProps> = ({
     );
   }, [selectedVilla, state.showSightlineLasers, state.activeLandmarkId, state.locale]);
 
-  // Reset user orbit offsets cleanly when camera mode switches
+  // Reset user orbit offsets & release Living World camera override when dock camera mode or villa switches
   useEffect(() => {
     orbitRef.current.yaw = 0;
     orbitRef.current.pitch = 0;
     orbitRef.current.zoom = 1;
+    directorRef.current = releaseLivingCameraOverride(directorRef.current);
     runtimeRef.current?.invalidateShadows();
   }, [state.cameraMode, state.selectedVillaCode]);
+
+  const handleSelectLivingPhase = (phaseId: ResortLivingPhaseId) => {
+    const next = selectLivingPhase(directorRef.current, phaseId, true);
+    directorRef.current = next;
+    setActiveLivingPhase(next.activePhase);
+    orbitRef.current.yaw = 0;
+    orbitRef.current.pitch = 0;
+    orbitRef.current.zoom = 1;
+    const spec = getLivingPhaseSpec(phaseId);
+    if (spec.suggestedHour !== null && onChangeTimeRef.current) {
+      onChangeTimeRef.current(spec.suggestedHour);
+    }
+    runtimeRef.current?.invalidateShadows();
+  };
+
+  const handleToggleAutoCycle = () => {
+    const next = toggleAutoCycle(directorRef.current);
+    directorRef.current = next;
+    setAutoCycleEnabled(next.autoCycle);
+  };
 
   // Re-bake directional sun shadows cleanly when diurnal hour or season changes
   useEffect(() => {
@@ -173,6 +223,7 @@ export const PhuQuocCove3DStage: React.FC<PhuQuocCove3DStageProps> = ({
         orbitRef.current.yaw = 0;
         orbitRef.current.pitch = 0;
         orbitRef.current.zoom = 1;
+        directorRef.current = releaseLivingCameraOverride(directorRef.current);
       }
     };
     window.addEventListener(WAVE9_STAGE_CONTROL_EVENT, onControl);
@@ -215,6 +266,9 @@ export const PhuQuocCove3DStage: React.FC<PhuQuocCove3DStageProps> = ({
     const rig = buildAureliaResortScene(scene, runtime.registry, runtime.tierProfile.shadowMapSize);
     rigRef.current = rig;
 
+    const livingRig = buildLivingResortActors(scene, runtime.registry);
+    livingRigRef.current = livingRig;
+
     const sightlineProbes = new SightlineLaserProbes();
     scene.add(sightlineProbes.group);
     sightlineProbesRef.current = sightlineProbes;
@@ -225,6 +279,7 @@ export const PhuQuocCove3DStage: React.FC<PhuQuocCove3DStageProps> = ({
 
     const goalPosVec = new THREE.Vector3();
     const goalTargetVec = new THREE.Vector3();
+    const superyachtWakeBuf: [number, number, number, number] = [0, 0, 0, 0];
     let lastOverlayPushMs = 0;
     let simElapsed = 0;
 
@@ -242,6 +297,17 @@ export const PhuQuocCove3DStage: React.FC<PhuQuocCove3DStageProps> = ({
         sunDistance: 120,
       },
     );
+    const initChoreo = evaluateLivingResortChoreography(
+      directorRef.current,
+      stateRef.current.seaBreeze,
+      initAtmo.nightFactor,
+    );
+    livingRig.update(initChoreo, 0.016, 12.0);
+    superyachtWakeBuf[0] = initChoreo.yacht.x;
+    superyachtWakeBuf[1] = initChoreo.yacht.z;
+    superyachtWakeBuf[2] = -initChoreo.yacht.yawRad - Math.PI * 0.5;
+    superyachtWakeBuf[3] = initChoreo.yacht.wakeIntensity;
+
     rig.updateDynamicScene({
       atmosphere: initAtmo,
       elapsedSec: 0.1,
@@ -253,6 +319,8 @@ export const PhuQuocCove3DStage: React.FC<PhuQuocCove3DStageProps> = ({
       overlayMode: stateRef.current.overlayMode,
       cutawayActive: stateRef.current.cutawayActive,
       dt: 0.016,
+      superyachtWake: superyachtWakeBuf,
+      lanternBoost: initChoreo.phaseId === 'lantern-gala' ? 1.0 : 0.0,
     });
 
     const buildAnchors = (s: AureliaStudioState): CalloutAnchor[] =>
@@ -278,6 +346,17 @@ export const PhuQuocCove3DStage: React.FC<PhuQuocCove3DStageProps> = ({
       const orb = orbitRef.current;
       if (!orb.paused) {
         simElapsed += dt;
+        const prevPhase = directorRef.current.activePhase;
+        const nextDirector = advanceDirectorState(directorRef.current, dt);
+        directorRef.current = nextDirector;
+        if (nextDirector.activePhase !== prevPhase) {
+          setActiveLivingPhase(nextDirector.activePhase);
+          const nextSpec = getLivingPhaseSpec(nextDirector.activePhase);
+          if (nextSpec.suggestedHour !== null && onChangeTimeRef.current) {
+            onChangeTimeRef.current(nextSpec.suggestedHour);
+          }
+          runtime.invalidateShadows();
+        }
       }
 
       const atmosphere = pmrem.applyToScene(
@@ -294,6 +373,20 @@ export const PhuQuocCove3DStage: React.FC<PhuQuocCove3DStageProps> = ({
         },
       );
 
+      const dirState = directorRef.current;
+      const choreo = evaluateLivingResortChoreography(
+        dirState,
+        s.seaBreeze,
+        atmosphere.nightFactor,
+      );
+      const actorBlendSpeed = runtime.renderTier === 'balanced-swiftshader' ? 14.0 : 5.2;
+      livingRig.update(choreo, dt, actorBlendSpeed);
+
+      superyachtWakeBuf[0] = choreo.yacht.x;
+      superyachtWakeBuf[1] = choreo.yacht.z;
+      superyachtWakeBuf[2] = -choreo.yacht.yawRad - Math.PI * 0.5;
+      superyachtWakeBuf[3] = choreo.yacht.wakeIntensity;
+
       rig.updateDynamicScene({
         atmosphere,
         elapsedSec: simElapsed,
@@ -305,27 +398,49 @@ export const PhuQuocCove3DStage: React.FC<PhuQuocCove3DStageProps> = ({
         overlayMode: s.overlayMode,
         cutawayActive: s.cutawayActive,
         dt,
+        superyachtWake: superyachtWakeBuf,
+        lanternBoost: choreo.phaseId === 'lantern-gala' ? 1.0 : 0.0,
       });
 
-      // Smooth exponential camera damping toward active preset goal
-      const selected = getVilla18ByCode(s.selectedVillaCode);
-      const goal = computeResortCameraGoal(
-        s.cameraMode,
-        selected,
-        orb.yaw,
-        orb.pitch,
-        orb.zoom,
-      );
-      goalPosVec.set(goal.position[0], goal.position[1], goal.position[2]);
-      goalTargetVec.set(goal.target[0], goal.target[1], goal.target[2]);
+      // Smooth exponential camera damping toward active preset or Living World curated phase framing
+      const activeSpec = getLivingPhaseSpec(dirState.activePhase);
+      let goalFov = 43;
+      if (dirState.cameraOverrideActive && activeSpec.cameraFocus && !s.cutawayActive) {
+        const focus = activeSpec.cameraFocus;
+        const baseDx = focus.position[0] - focus.target[0];
+        const baseDy = focus.position[1] - focus.target[1];
+        const baseDz = focus.position[2] - focus.target[2];
+        const horizDist = Math.hypot(baseDx, baseDz) * orb.zoom;
+        const baseAngle = Math.atan2(baseDx, baseDz) + orb.yaw;
+        const elev = Math.max(2.0, Math.min(26.0, baseDy * orb.zoom + orb.pitch * 6.0));
+        goalTargetVec.set(focus.target[0], focus.target[1], focus.target[2]);
+        goalPosVec.set(
+          focus.target[0] + Math.sin(baseAngle) * horizDist,
+          focus.target[1] + elev,
+          focus.target[2] + Math.cos(baseAngle) * horizDist,
+        );
+        goalFov = focus.fov;
+      } else {
+        const selected = getVilla18ByCode(s.selectedVillaCode);
+        const goal = computeResortCameraGoal(
+          s.cameraMode,
+          selected,
+          orb.yaw,
+          orb.pitch,
+          orb.zoom,
+        );
+        goalPosVec.set(goal.position[0], goal.position[1], goal.position[2]);
+        goalTargetVec.set(goal.target[0], goal.target[1], goal.target[2]);
+        goalFov = goal.fov;
+      }
 
       const camSpeed = runtime.renderTier === 'balanced-swiftshader' ? 14.0 : 6.2;
       dampVector3(camera.position, goalPosVec, camSpeed, dt);
       dampVector3(currentLookAt, goalTargetVec, camSpeed, dt);
       camera.lookAt(currentLookAt);
 
-      if (Math.abs(camera.fov - goal.fov) > 0.05) {
-        camera.fov = dampValue(camera.fov, goal.fov, camSpeed, dt);
+      if (Math.abs(camera.fov - goalFov) > 0.05) {
+        camera.fov = dampValue(camera.fov, goalFov, camSpeed, dt);
         camera.updateProjectionMatrix();
       }
 
@@ -467,6 +582,7 @@ export const PhuQuocCove3DStage: React.FC<PhuQuocCove3DStageProps> = ({
       pmrem.dispose();
       runtime.dispose();
       rigRef.current = null;
+      livingRigRef.current = null;
       runtimeRef.current = null;
       sightlineProbesRef.current = null;
       rulerToolRef.current = null;
@@ -631,10 +747,88 @@ export const PhuQuocCove3DStage: React.FC<PhuQuocCove3DStageProps> = ({
               orbitRef.current.yaw = 0;
               orbitRef.current.pitch = 0;
               orbitRef.current.zoom = 1;
+              directorRef.current = releaseLivingCameraOverride(directorRef.current);
             }}
             className="font-mono-num cursor-pointer rounded-sm border border-white/20 px-1.5 py-0.5 text-[9px] font-semibold text-[#E4BD6F] hover:border-[#E4BD6F]"
           >
             RST
+          </button>
+        </div>
+      </div>
+
+      {/* Wave 18 Resort Living Scene Bar (4 Clickable Choreography Phases + Auto-Cycle, zero emojis!) */}
+      <div
+        className="pointer-events-none absolute inset-x-2 bottom-2 z-20 flex flex-col items-end gap-1 sm:inset-x-auto sm:right-3 sm:bottom-3"
+        data-testid="resort-living-scene-bar"
+      >
+        <div className="hud-glass hidden max-w-[440px] items-center gap-1.5 rounded-sm border px-2 py-0.5 text-[9.5px] sm:inline-flex">
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E4BD6F]" />
+          <span className="font-mono-num truncate text-[#E2E8F0]">
+            {state.locale === 'vi'
+              ? getLivingPhaseSpec(activeLivingPhase).captionVi
+              : getLivingPhaseSpec(activeLivingPhase).captionEn}
+          </span>
+        </div>
+
+        <div
+          className="hud-glass pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1 rounded-sm border px-1.5 py-1 sm:flex-nowrap sm:justify-end"
+          role="group"
+          aria-label={state.locale === 'vi' ? 'Hoạt Cảnh Khu Nghỉ Dưỡng' : 'Resort Living Scene Director'}
+        >
+          {RESORT_LIVING_PHASES.map((phase) => {
+            const active = activeLivingPhase === phase.id;
+            return (
+              <button
+                key={phase.id}
+                type="button"
+                data-testid={`living-phase-${phase.id}`}
+                aria-pressed={active}
+                onClick={() => handleSelectLivingPhase(phase.id)}
+                className="font-mono-num inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-sm border px-2 py-0.5 text-[9.5px] font-semibold transition-colors"
+                style={{
+                  borderColor: active ? '#E4BD6F' : 'rgba(255,255,255,0.16)',
+                  backgroundColor: active ? '#E4BD6F' : 'rgba(255,255,255,0.04)',
+                  color: active ? '#0B1622' : '#E2E8F0',
+                }}
+              >
+                <span
+                  className="inline-block h-1.5 w-1.5 rounded-full"
+                  style={{
+                    backgroundColor: active ? '#0B1622' : '#E4BD6F',
+                    opacity: active ? 0.9 : 0.55,
+                  }}
+                />
+                <span>{state.locale === 'vi' ? phase.labelVi : phase.labelEn}</span>
+              </button>
+            );
+          })}
+
+          <span className="hidden h-4 w-px bg-white/15 sm:inline-block" aria-hidden="true" />
+
+          <button
+            type="button"
+            data-testid="living-phase-autocycle"
+            aria-pressed={autoCycleEnabled}
+            onClick={handleToggleAutoCycle}
+            className="font-mono-num inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-sm border px-2 py-0.5 text-[9.5px] font-semibold uppercase transition-colors"
+            style={{
+              borderColor: autoCycleEnabled ? '#34D399' : 'rgba(255,255,255,0.18)',
+              backgroundColor: autoCycleEnabled ? 'rgba(16,185,129,0.22)' : 'transparent',
+              color: autoCycleEnabled ? '#6EE7B7' : '#CBD5E1',
+            }}
+          >
+            <svg
+              className="h-2.5 w-2.5 shrink-0"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              aria-hidden="true"
+            >
+              <path d="M13 5A5.5 5.5 0 0 0 3.4 4.4M3 11a5.5 5.5 0 0 0 9.6.6" strokeLinecap="round" />
+              <path d="M13 2.5V5.2H10.3M3 13.5V10.8H5.7" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span>{state.locale === 'vi' ? 'Tự Động' : 'Auto'}</span>
           </button>
         </div>
       </div>

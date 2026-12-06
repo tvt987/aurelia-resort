@@ -185,6 +185,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               state={state}
               onSelectVilla={onSelectVilla}
               onHoverVilla={onHoverVilla}
+              onChangeTime={onChangeTime}
             />
           </Suspense>
 
