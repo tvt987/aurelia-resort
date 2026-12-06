@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Locale, ThemeMode } from '../engines/catalog';
 import { CURRENCY_CODES } from '../engines/currencyEngine';
 import type { ApiConnectionMode, CurrencyCode } from '../types/resortContract';
-import { CloseIcon, CrestIcon, MenuIcon, MoonIcon, SunIcon } from './Icons';
+import { CloseIcon, CrestIcon, FileTextIcon, MenuIcon, MoonIcon, SunIcon } from './Icons';
 
 interface HeaderProps {
   readonly locale: Locale;
@@ -15,6 +15,7 @@ interface HeaderProps {
   readonly onCurrencyChange: (currency: CurrencyCode) => void;
   readonly onToggleTheme: () => void;
   readonly onProbeLiveApi: () => void;
+  readonly onOpenDocsDrawer: () => void;
   readonly onOpenCompareDrawer: () => void;
   readonly onOpenVaultDrawer: () => void;
 }
@@ -30,6 +31,7 @@ export function Header({
   onCurrencyChange,
   onToggleTheme,
   onProbeLiveApi,
+  onOpenDocsDrawer,
   onOpenCompareDrawer,
   onOpenVaultDrawer,
 }: HeaderProps) {
@@ -178,6 +180,22 @@ export function Header({
             className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-sm border border-white/15 bg-white/5 text-[#FAF7F2] transition-colors hover:border-[#E4BD6F]"
           >
             {theme === 'light' ? <MoonIcon className="h-3.5 w-3.5" /> : <SunIcon className="h-3.5 w-3.5" />}
+          </button>
+
+          {/* Interactive Project Docs & Architecture Dossier Launcher */}
+          <button
+            type="button"
+            onClick={onOpenDocsDrawer}
+            data-testid="project-docs-launcher"
+            title={
+              isVi
+                ? 'Mở Hồ Sơ Dự Án & Kiến Trúc Kỹ Thuật (4 tài liệu)'
+                : 'Open Project Docs & Engineering Dossier (4 chapters)'
+            }
+            className="font-mono-num inline-flex cursor-pointer items-center gap-1 rounded-sm border border-[#E4BD6F]/55 bg-[#E4BD6F]/14 px-2 py-1 text-[9.5px] font-semibold tracking-[0.06em] text-[#FAF7F2] uppercase transition-colors hover:bg-[#E4BD6F]/28 hover:text-[#FDE68A] sm:text-[10px]"
+          >
+            <FileTextIcon className="h-3 w-3 shrink-0 text-[#E4BD6F]" />
+            <span>{isVi ? 'TÀI LIỆU' : 'DOCS'}</span>
           </button>
 
           {/* 3-Villa Comparator Drawer Button */}

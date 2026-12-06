@@ -74,6 +74,7 @@ const ReservationCheckoutModal = lazy(() => import('./components/ReservationChec
 const PrintFolioSheet = lazy(() =>
   import('./components/PrintFolioSheet').then((m) => ({ default: m.PrintFolioSheet })),
 );
+const ProjectDocsDrawer = lazy(() => import('./components/ProjectDocsDrawer'));
 
 const THEME_STORAGE_KEY = 'aurelia_theme_v6';
 const HOLDS_STORAGE_KEY = 'aurelia_v6_active_holds';
@@ -208,6 +209,7 @@ export default function App() {
   const [itinerarySlots] = useState<ItinerarySlot[]>(() => loadItineraryFromVault());
   const [compareDrawerOpen, setCompareDrawerOpen] = useState<boolean>(false);
   const [vaultDrawerOpen, setVaultDrawerOpen] = useState<boolean>(false);
+  const [docsDrawerOpen, setDocsDrawerOpen] = useState<boolean>(false);
   const [holdModalVillaCode, setHoldModalVillaCode] = useState<string | null>(null);
   const [activePassReservation, setActivePassReservation] = useState<SavedReservation | null>(null);
   const [printReservation, setPrintReservation] = useState<SavedReservation | null>(null);
@@ -244,6 +246,7 @@ export default function App() {
   const anyOverlayOpen =
     compareDrawerOpen ||
     vaultDrawerOpen ||
+    docsDrawerOpen ||
     holdModalVillaCode !== null ||
     activePassReservation !== null ||
     shortcutHelpOpen;
@@ -573,6 +576,7 @@ export default function App() {
         onCurrencyChange={setCurrency}
         onToggleTheme={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
         onProbeLiveApi={() => void handleProbeLiveApi()}
+        onOpenDocsDrawer={() => setDocsDrawerOpen(true)}
         onOpenCompareDrawer={() => setCompareDrawerOpen(true)}
         onOpenVaultDrawer={() => setVaultDrawerOpen(true)}
       />
@@ -855,6 +859,17 @@ export default function App() {
             reservation={printReservation}
             liveItinerarySlots={itinerarySlots}
             locale={locale}
+          />
+        </Suspense>
+      )}
+
+      {/* Lazy-Loaded 4-File Project Documentation & Engineering Dossier Reader */}
+      {docsDrawerOpen && (
+        <Suspense fallback={null}>
+          <ProjectDocsDrawer
+            open={docsDrawerOpen}
+            locale={locale}
+            onClose={() => setDocsDrawerOpen(false)}
           />
         </Suspense>
       )}
