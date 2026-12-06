@@ -138,7 +138,7 @@ export interface AureliaStudioState {
   readonly activeCadRoomId: string | null;
   readonly measurementPins: readonly CadMeasurementPin[];
   readonly cutawayActive: boolean;
-  readonly timeOfDayHours: number; // 5.5..22.0, default 17.25 (17:15 Phu Quoc Golden Hour)
+  readonly timeOfDayHours: number; // 5.5..22.0, default 10.5 (10:30 Bai Kem Coral Noon)
   readonly season: ResortSeasonId;
   readonly cameraMode: ResortCameraMode;
   readonly seaBreeze: 'calm' | 'breeze';
@@ -151,7 +151,7 @@ export interface AureliaStudioState {
   readonly apiMode: ApiConnectionMode;
 }
 
-export const RESORT_HERO_DEFAULT_HOUR = 17.25; // 17:15 Phu Quoc Tropical Golden Hour
+export const RESORT_HERO_DEFAULT_HOUR = 10.5; // 10:30 Tropical Bai Kem Coral Noon (radiant turquoise reef bay)
 export const DEFAULT_VILLA_CODE = 'V-04'; // Iconic Cliffside Sunset Horizon Cantilever
 export const DEFAULT_COMPARISON_CODES: readonly string[] = ['V-01', 'V-04', 'V-17'];
 

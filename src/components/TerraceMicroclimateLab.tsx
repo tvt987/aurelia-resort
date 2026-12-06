@@ -218,7 +218,7 @@ export const TerraceMicroclimateLab: React.FC<TerraceMicroclimateLabProps> = ({
             </svg>
 
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              {[6.0, 12.5, 17.25, 20.5].map((h) => (
+              {[6.0, 10.5, 17.25, 20.5].map((h) => (
                 <button
                   key={h}
                   type="button"

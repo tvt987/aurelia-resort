@@ -181,7 +181,7 @@ export default function App() {
   const [measurementPins, setMeasurementPins] = useState<CadMeasurementPin[]>([]);
   const [cutawayActive, setCutawayActive] = useState<boolean>(false);
 
-  // Diurnal Lighting (default 17:15 Phu Quoc Tropical Golden Hour!), Camera & Sightlines
+  // Diurnal Lighting (default 10:30 Tropical Bai Kem Coral Noon!), Camera & Sightlines
   const [timeOfDayHours, setTimeOfDayHours] = useState<number>(RESORT_HERO_DEFAULT_HOUR);
   const [season, setSeason] = useState<ResortSeasonId>('vernal');
   const [cameraMode, setCameraMode] = useState<ResortCameraMode>('aerial');
@@ -239,6 +239,20 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
+
+  // Pause background 3D WebGL stage cleanly while any overlay drawer/modal is open (Wave 15 v2)
+  const anyOverlayOpen =
+    compareDrawerOpen ||
+    vaultDrawerOpen ||
+    holdModalVillaCode !== null ||
+    activePassReservation !== null ||
+    shortcutHelpOpen;
+
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent('tvt:pause-bg-webgl', { detail: { paused: anyOverlayOpen } }),
+    );
+  }, [anyOverlayOpen]);
 
   useEffect(() => {
     let active = true;

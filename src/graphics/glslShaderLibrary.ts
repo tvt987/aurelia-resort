@@ -130,7 +130,7 @@ export const WATER_FRESNEL_FRAGMENT_SHADER = /* glsl */ `
     float hZ = evaluateWaveHeight(vWorldPos.xz + vec2(0.0, eps), t);
     vec2 waveGrad = vec2(hX - hC, hZ - hC) / eps;
 
-    // Kelvin V-wakes from up to 3 moving waterbus/yachts
+    // Kelvin V-wakes + twin-hull aerated ribbons from up to 3 cruising yachts/catamarans
     float wakeFoam = 0.0;
     for (int i = 0; i < 3; i++) {
       vec4 boat = uBoatPos[i];
@@ -141,20 +141,32 @@ export const WATER_FRESNEL_FRAGMENT_SHADER = /* glsl */ `
         // Local coordinates: along > 0 is behind the boat stern
         float along = -(rel.x * c + rel.y * s);
         float across = -rel.x * s + rel.y * c;
-        if (along > 0.0 && along < 42.0) {
-          float wedgeHalf = 0.85 + along * 0.353; // ~19.47 deg Kelvin half-angle
+        // Frothy aerated bow-wave curl right at twin hulls
+        if (along > -3.8 && along < 2.2) {
+          float hullSep = i == 0 ? 1.32 : 0.25;
+          float bowDist = abs(abs(across) - hullSep);
+          float bowEnv = exp(-pow((along + 1.4) * 0.65, 2.0)) * exp(-bowDist * bowDist * 4.2);
+          wakeFoam = max(wakeFoam, bowEnv * 0.92 * boat.w);
+        }
+        if (along > -0.5 && along < 44.0) {
+          float alongClamped = max(along, 0.0);
+          float wedgeHalf = (i == 0 ? 1.25 : 0.72) + alongClamped * 0.345; // ~19.47 deg Kelvin half-angle
           float armDist = abs(abs(across) - wedgeHalf);
-          float decay = exp(-along * 0.065) * boat.w;
-          float crest = exp(-armDist * armDist * 0.95) * decay;
-          float ripple = sin(along * 1.45 - armDist * 2.8 - uTime * 4.5);
-          waveGrad += vec2(sign(across) * crest * ripple * 0.55, crest * ripple * 0.35);
-          float sternTrail = exp(-(across * across) / (0.6 + along * 0.09)) * exp(-along * 0.12) * boat.w;
-          wakeFoam = max(wakeFoam, clamp(crest * 0.85 + sternTrail * 0.95, 0.0, 1.0));
+          float decay = exp(-alongClamped * 0.058) * boat.w;
+          float crest = exp(-armDist * armDist * 1.15) * decay;
+          float ripple = sin(alongClamped * 1.65 - armDist * 3.1 - uTime * 4.8);
+          waveGrad += vec2(sign(across) * crest * ripple * 0.62, crest * ripple * 0.38);
+          // Twin-hull catamaran frothy stern tracks + central turbulent trail
+          float hullTrack = i == 0
+            ? exp(-pow(abs(abs(across) - (1.28 + alongClamped * 0.06)) / (0.48 + alongClamped * 0.05), 2.0))
+            : exp(-(across * across) / (0.55 + alongClamped * 0.08));
+          float sternTrail = hullTrack * exp(-alongClamped * 0.095) * boat.w;
+          wakeFoam = max(wakeFoam, clamp(crest * 0.96 + sternTrail * 0.95, 0.0, 1.0));
         }
       }
     }
 
-    vec3 N = normalize(vec3(-waveGrad.x * 0.34 * distAtten, 1.0, -waveGrad.y * 0.34 * distAtten));
+    vec3 N = normalize(vec3(-waveGrad.x * 0.32 * distAtten, 1.0, -waveGrad.y * 0.32 * distAtten));
     float NdotV = max(dot(N, V), 0.001);
 
     // Grazing Schlick Fresnel (F0 = 0.02 for water)
@@ -163,7 +175,7 @@ export const WATER_FRESNEL_FRAGMENT_SHADER = /* glsl */ `
     // Sky reflection gradient matched 1:1 with AtmosphericSkyGLSL
     vec3 R = reflect(-V, N);
     float rY = clamp(R.y, 0.0, 1.0);
-    vec3 skyRefl = mix(uHorizonColor, uZenithColor, pow(rY, 0.58));
+    vec3 skyRefl = mix(uHorizonColor, uZenithColor, pow(rY, 0.56));
 
     // Analytic vertical tower/bridge/skyline reflection lobes uReflectors[12]
     vec3 skylineRefl = vec3(0.0);
@@ -181,11 +193,11 @@ export const WATER_FRESNEL_FRAGMENT_SHADER = /* glsl */ `
         float streakRange = max(ref.w * 28.0, 12.0);
         float vertLobe = exp(-fwd / streakRange) * smoothstep(0.0, 4.0, fwd);
         float shimmer = 0.65 + 0.35 * sin(vWorldPos.z * 0.9 + vWorldPos.x * 0.4 + uTime * 2.2 + float(i));
-        skylineRefl += uReflectorColors[i] * horizLobe * vertLobe * shimmer * (0.35 + 0.95 * uNightFactor);
+        skylineRefl += uReflectorColors[i] * horizLobe * vertLobe * shimmer * (0.22 + 0.95 * uNightFactor);
       }
     }
 
-    // Water body absorption (shallow coastal coral turquoise -> deep Gulf sapphire)
+    // Multi-layered Bai Kem tropical bathymetry: crystal coral sandbar -> turquoise reef shelf -> rich Gulf sapphire
     float curvedShoreZ = uShorelineZ;
     if (uCoveCurvature > 0.01) {
       float x = vWorldPos.x;
@@ -196,38 +208,64 @@ export const WATER_FRESNEL_FRAGMENT_SHADER = /* glsl */ `
     }
     float signedShoreDist = vWorldPos.z - curvedShoreZ;
     float shoreDist = uCoveCurvature > 0.01 ? max(signedShoreDist, 0.0) : abs(signedShoreDist);
+    float dayVis = 1.0 - uNightFactor * 0.78;
+    float sandbarMask = 1.0 - smoothstep(0.0, max(uShorelineWidth * 1.45, 1.0), shoreDist);
     float shallowMask = 1.0 - smoothstep(0.0, max(uShorelineWidth * 3.8, 1.0), shoreDist);
-    vec3 coralLagoonTint = mix(uWaterShallowColor, vec3(0.09, 0.56, 0.58), 0.42 * (1.0 - uNightFactor * 0.65));
-    vec3 waterBody = mix(uWaterDeepColor, coralLagoonTint, shallowMask * 0.78 + (1.0 - fresnel) * 0.22);
+    float midBayMask = 1.0 - smoothstep(max(uShorelineWidth * 2.2, 3.0), max(uShorelineWidth * 8.2, 12.0), shoreDist);
 
-    // Subtle sunlit underwater caustic shimmer in shallow Bai Kem coral sandbar
-    if (uCoveCurvature > 0.01 && shoreDist < 14.0) {
-      float causticWave = sin(vWorldPos.x * 1.65 + t * 1.1) * sin(vWorldPos.z * 1.95 - t * 0.85);
-      waterBody += coralLagoonTint * 0.22 * shallowMask * (0.5 + 0.5 * causticWave) * (1.0 - uNightFactor * 0.75);
+    // Submerged coral reef patches & bright turquoise sand channels visible through crystal water
+    float reefPatch = fbm3(vWorldPos.xz * 0.11 + vec2(3.1, -1.7));
+    float coralReefMask = smoothstep(0.45, 0.74, reefPatch) * midBayMask * (1.0 - sandbarMask * 0.85);
+    vec3 sandbarGlow = mix(vec3(0.20, 0.86, 0.84), vec3(0.74, 0.88, 0.78), smoothstep(0.55, 1.0, sandbarMask)) * dayVis
+      + uWaterShallowColor * (1.0 - dayVis);
+    vec3 coralShelfTint = mix(uWaterShallowColor, vec3(0.03, 0.40, 0.56), coralReefMask * 0.58 * dayVis);
+    vec3 deepSapphire = mix(uWaterDeepColor, vec3(0.02, 0.24, 0.48), 0.35 * dayVis);
+    vec3 waterBody = mix(deepSapphire, coralShelfTint, midBayMask * 0.84 + (1.0 - fresnel) * 0.12);
+    waterBody = mix(waterBody, sandbarGlow, sandbarMask * 0.82);
+
+    // Organic domain-warped sunlit underwater caustics shimmering across the shallow Bai Kem coral sandbar
+    if (uCoveCurvature > 0.01 && shoreDist < 12.5) {
+      vec2 warp = vec2(
+        fbm3(vWorldPos.xz * 0.42 + vec2(t * 0.14, -t * 0.11)),
+        fbm3(vWorldPos.xz * 0.42 + vec2(-t * 0.12, t * 0.16) + vec2(5.2, 1.3))
+      );
+      float c1 = fbm3(vWorldPos.xz * 0.95 + warp * 1.4 + vec2(t * 0.18, -t * 0.14));
+      float c2 = fbm3(vWorldPos.xz * 1.35 - warp * 1.2 + vec2(-t * 0.15, t * 0.19));
+      float ridge = 1.0 - abs(c1 - c2) * 3.4;
+      float causticWeb = pow(clamp(ridge, 0.0, 1.0), 4.2);
+      float causticMask = (sandbarMask * 0.95 + shallowMask * 0.42) * dayVis;
+      waterBody += vec3(0.58, 0.98, 0.96) * causticWeb * causticMask * 0.38;
     }
 
     // GGX sun & moon specular glitter path (single-pass HDR sparkle)
     vec3 sunDir = normalize(uSunDirection);
     float sunVis = smoothstep(-0.04, 0.06, sunDir.y);
-    float sunTight = ggxSpecular(N, V, sunDir, 0.042);
-    float sunBroad = ggxSpecular(N, V, sunDir, 0.16);
-    vec3 sunGlitter = uSunColor * (sunTight * 1.45 + sunBroad * 0.55) * sunVis * uSpecularGlitter;
+    float sunTight = ggxSpecular(N, V, sunDir, 0.036);
+    float sunBroad = ggxSpecular(N, V, sunDir, 0.15);
+    vec3 sunGlitter = uSunColor * (sunTight * 1.65 + sunBroad * 0.52) * sunVis * uSpecularGlitter;
 
     vec3 moonDir = normalize(uMoonDirection);
     float moonTight = ggxSpecular(N, V, moonDir, 0.055);
     float moonBroad = ggxSpecular(N, V, moonDir, 0.18);
     vec3 moonGlitter = uMoonColor * (moonTight * 0.95 + moonBroad * 0.35) * uNightFactor * 0.9;
 
-    // Shoreline surf & wake cellular lacy foam
-    float foamNoise = fbm3(vWorldPos.xz * 0.45 + vec2(t * 0.25, -t * 0.18));
-    float shoreMask = uCoveCurvature > 0.01 ? smoothstep(-0.55, 0.28, signedShoreDist) : 1.0;
-    float shoreBand = (1.0 - smoothstep(0.0, max(uShorelineWidth, 0.5), shoreDist)) * shoreMask;
-    float shoreFoam = smoothstep(0.34, 0.72, shoreBand * (0.65 + foamNoise * 0.65));
-    float totalFoam = clamp(max(shoreFoam * 0.78, wakeFoam * (0.55 + foamNoise * 0.55)), 0.0, 1.0);
-    vec3 foamColor = mix(uHorizonColor * 0.62 + vec3(0.35), vec3(0.95, 0.96, 0.98), 0.55 - 0.35 * uNightFactor);
+    // Double-crest animated white tropical shoreline surf foam + lacy seafoam wash
+    float foamNoise = fbm3(vWorldPos.xz * 0.55 + vec2(t * 0.28, -t * 0.22));
+    float fineFoam = fbm3(vWorldPos.xz * 1.65 - vec2(t * 0.35, t * 0.25));
+    float shoreMask = uCoveCurvature > 0.01 ? smoothstep(-0.55, 0.24, signedShoreDist) : 1.0;
+    float swashOffset = sin(t * 1.25 + vWorldPos.x * 0.24) * 0.45;
+    float primarySurf = (1.0 - smoothstep(0.0, 1.35 + swashOffset * 0.5, shoreDist)) * shoreMask;
+    float outerWaveDist = abs(shoreDist - (2.35 + swashOffset));
+    float secondarySurf = exp(-outerWaveDist * outerWaveDist * 2.8) * shoreMask * (0.45 + 0.55 * foamNoise);
+    float shoreFoam = smoothstep(0.28, 0.68, primarySurf * (0.68 + foamNoise * 0.58) + secondarySurf * 0.72);
+    float wakeCellular = wakeFoam * (0.68 + fineFoam * 0.55);
+    float totalFoam = clamp(max(shoreFoam * 0.92, wakeCellular), 0.0, 1.0);
+    vec3 foamColor = mix(uHorizonColor * 0.38 + vec3(0.62), vec3(0.97, 0.99, 1.0), 0.72 - 0.42 * uNightFactor);
 
-    vec3 color = mix(waterBody, skyRefl, clamp(fresnel * 1.12, 0.06, 0.96));
-    color += skylineRefl * (0.35 + 0.65 * fresnel);
+    // Optical-depth Fresnel: shallow sandbar stays crystal-clear turquoise instead of washing out with sky
+    float opticalFresnel = clamp(fresnel * mix(0.96, 0.36, sandbarMask * dayVis), 0.04, 0.92);
+    vec3 color = mix(waterBody, skyRefl, opticalFresnel);
+    color += skylineRefl * (0.28 + 0.65 * fresnel);
     color += sunGlitter + moonGlitter;
     color = mix(color, foamColor, totalFoam);
 
@@ -414,9 +452,9 @@ export const ATMOSPHERIC_SKY_FRAGMENT_SHADER = /* glsl */ `
     vec3 dir = normalize(vWorldDir);
     float y = max(dir.y, 0.0);
 
-    // 3-stop Rayleigh vertical sky dome
-    vec3 lowToMid = mix(uHorizonColor, uMidSkyColor, smoothstep(0.0, 0.28, y));
-    vec3 sky = mix(lowToMid, uZenithColor, smoothstep(0.18, 0.88, y));
+    // 3-stop Rayleigh vertical sky dome (rich tropical cerulean visible even from elevated coastal vistas)
+    vec3 lowToMid = mix(uHorizonColor, uMidSkyColor, smoothstep(0.0, 0.14, y));
+    vec3 sky = mix(lowToMid, uZenithColor, smoothstep(0.10, 0.68, y));
 
     // Mie forward-scattering solar aureole (Henyey-Greenstein approximation)
     vec3 sunDir = normalize(uSunDirection);
@@ -439,16 +477,17 @@ export const ATMOSPHERIC_SKY_FRAGMENT_SHADER = /* glsl */ `
     float moonHalo = pow(moonMu, 64.0) * 0.28;
     sky += vec3(0.75, 0.86, 1.0) * (moonDisc * 2.2 + moonHalo) * uStarVisibility;
 
-    // 2-layer animated FBM clouds with solar silver-lining
+    // 2-layer animated FBM tropical trade-wind cumulus clouds with crisp sunlit tops
     if (dir.y > 0.015 && uCloudCoverage > 0.01) {
-      vec2 cloudUv = dir.xz / (dir.y + 0.16);
-      float layer1 = fbm4(cloudUv * 0.95 + vec2(uTime * 0.008, uTime * 0.004));
-      float layer2 = fbm4(cloudUv * 2.15 - vec2(uTime * 0.013, -uTime * 0.006));
-      float density = smoothstep(0.54 - uCloudCoverage * 0.18, 0.84, layer1 * 0.68 + layer2 * 0.32);
-      float horizonFade = smoothstep(0.015, 0.22, dir.y);
-      float silverLining = pow(mu, 7.0) * 0.65 * sunVis;
-      vec3 cloudColor = uCloudTint * (0.82 + layer2 * 0.22) + uSunColor * silverLining;
-      sky = mix(sky, cloudColor, density * horizonFade * 0.72 * uCloudCoverage);
+      vec2 cloudUv = dir.xz / (dir.y + 0.17);
+      float layer1 = fbm4(cloudUv * 0.92 + vec2(uTime * 0.007, uTime * 0.003));
+      float layer2 = fbm4(cloudUv * 2.25 - vec2(uTime * 0.012, -uTime * 0.005));
+      float density = smoothstep(0.56 - uCloudCoverage * 0.16, 0.85, layer1 * 0.66 + layer2 * 0.34);
+      float horizonFade = smoothstep(0.015, 0.24, dir.y);
+      float silverLining = pow(mu, 6.0) * 0.55 * sunVis;
+      vec3 cloudBase = mix(uMidSkyColor * 0.72 + vec3(0.28), uCloudTint, 0.68 + layer2 * 0.32);
+      vec3 cloudColor = cloudBase + uSunColor * silverLining;
+      sky = mix(sky, cloudColor, density * horizonFade * 0.76 * uCloudCoverage);
     }
 
     // Crisp sub-pixel pinpoint procedural starfield at night (zero blurry blocky snowballs!)

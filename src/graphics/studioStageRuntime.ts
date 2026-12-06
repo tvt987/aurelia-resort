@@ -482,9 +482,6 @@ export class StudioStageRuntime {
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    // On balanced-swiftshader, avoid 60x/sec CPU shadow re-rasterization: render shadows on demand via invalidateShadows()
-    this.renderer.shadowMap.autoUpdate = this.activeTier === 'high-gpu';
-    this.renderer.shadowMap.needsUpdate = true;
 
     const canvas = this.renderer.domElement;
     if (!canvas.parentElement) {
